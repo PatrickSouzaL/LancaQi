@@ -10,6 +10,10 @@ tags: [lancaqi, adr, auth, supabase, seguranca]
 
 **Implementado no código em 2026-12-22 (Fase 2).** Em produção, depende das migrations e dos portais: runbook, bloco B.
 
+> [!note] Substituído em parte pelo [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]]
+> A liberação de contas por um admin (`status_acesso`, `tem_acesso()`, `/aguardando-aprovacao`, `/admin/usuarios`) deu lugar
+> ao vínculo com empresas. Métodos de login, callback, confirmação e recuperação continuam valendo como descritos aqui.
+
 ## Contexto
 
 Situação que motivou a decisão, anterior à Fase 2:

@@ -73,3 +73,33 @@ O prompt da Fase 2 está em `next-step.md`, na raiz do repositório.
 
 - `status_acesso` com três valores, policies refeitas do zero e integridade de despesa no banco:
   [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]].
+
+---
+
+## 2026-12-22: Fase 2.5 concluída no código (multi-tenant)
+
+**Onde estamos**
+
+- Qualquer conta cria sua empresa em `/onboarding` e convida a equipe em `/admin/equipe`. Dados isolados por empresa.
+- Papéis `OWNER`, `ADMIN` e `ANALISTA` no vínculo; `usuarios.is_admin` não autoriza mais nada.
+- `/aguardando-aprovacao` e `/admin/usuarios` deixaram de existir.
+- Cinco migrations prontas. **Nenhuma aplicada em produção.** Tudo em commits locais, sem `git push`.
+
+**Para onde vamos**
+
+1. HITL-001 e HITL-002: [[03-runbooks/auth-multi-provider|runbook]].
+2. Fase 3, landing em `/`: prompt em `next-step.md`. Não depende do HITL.
+
+**O que bloqueia**
+
+- Publicar depende das cinco migrations em produção. Deploy antes delas impede o login de todos.
+- Cadastro por e-mail depende de SMTP próprio. Convite não: o link é copiado.
+
+**Não verificado**
+
+- Migrations no banco de produção, provedores OAuth reais e entrega de e-mail.
+
+**Decisões**
+
+- Isolamento por `organizacao_id` com RLS, empresa ativa no vínculo e convite preso ao e-mail:
+  [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]].

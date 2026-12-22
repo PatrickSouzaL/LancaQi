@@ -24,8 +24,8 @@ sessão e papel. Quem chega sem conta vê apenas a tela de login, sem saber o qu
 | --- | --- |
 | `?code=` presente | Redireciona para `/auth/callback`, preservando `next` |
 | Visitante | Landing com **Entrar** (`/login`) e **Criar conta** (`/cadastro`) |
-| Autenticado e liberado | Landing com **Acessar Painel** (`rotaInicialPorPapel`), sem redirect forçado |
-| Autenticado sem liberação | Landing com **Ver status da conta** (`/aguardando-aprovacao`) |
+| Autenticado com empresa | Landing com **Acessar Painel** (`rotaInicialPorPapel`), sem redirect forçado |
+| Autenticado sem empresa, ou conta suspensa | Landing com **Continuar** (`/onboarding`) |
 
 ### Fallback OAuth obrigatório
 
@@ -34,14 +34,14 @@ allowlist, o Supabase devolve o usuário à Site URL com o `code`; sem o fallbac
 
 ### Sessão opcional
 
-`getUsuarioPerfil()` redireciona quando não há sessão ou liberação, então **não pode** ser usada na landing. Use
-`getSessao()`, de `lib/data/auth.ts`, criada na Fase 2: devolve `anonimo`, `sem_perfil` ou `ok` com o perfil, sem
-redirecionar, e valida com `getUser()`. `sem_perfil` é tratado como visitante.
+`getUsuarioPerfil()` redireciona quando não há sessão ou empresa, então **não pode** ser usada na landing. Use
+`getSessao()`, de `lib/data/auth.ts`: devolve `anonimo`, `sem_perfil`, `suspensa`, `sem_empresa` ou `ok` com conta e empresas,
+sem redirecionar, e valida com `getUser()`. `sem_perfil` é tratado como visitante.
 
 ### Proteção intacta
 
-`/admin/*` e `/analista/*` seguem protegidas por `proxy.ts`, layouts server-side e RLS. `ROTAS_PROTEGIDAS` não
-muda, e a landing não lê nenhuma tabela além do próprio perfil.
+`/admin/*`, `/analista/*`, `/onboarding` e `/convite/*` seguem protegidas por `proxy.ts`, layouts server-side e RLS. `ROTAS_PROTEGIDAS` não
+muda, e a landing não lê nenhuma tabela além do próprio perfil e vínculos.
 
 ### Motion
 

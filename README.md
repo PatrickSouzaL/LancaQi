@@ -16,17 +16,19 @@ vira conferência manual.
 
 ## A solução
 
-O LançaQi concentra esse ciclo em um só lugar. O analista lança a despesa em poucos campos, o servidor calcula o
+O LançaQi concentra esse ciclo em um só lugar. Cada empresa tem seu espaço isolado: quem cria convida a equipe. O analista lança a despesa em poucos campos, o servidor calcula o
 valor pelas taxas vigentes, o administrador aprova ou nega com motivo, e a quinzena fecha com relatórios prontos.
 
 ```mermaid
 flowchart LR
   V(["Visitante"]) --> L["Landing<br/><i>Fase 3</i>"]
   L --> A{"Autenticação"}
-  A -->|"Microsoft, Google,<br/>GitHub ou e-mail"| W{"Liberada<br/>pelo admin?"}
-  W -->|"Não"| X["Aguardando<br/>aprovação"]
-  W -->|"Sim"| P{"Papel"}
+  A -->|"Microsoft, Google,<br/>GitHub ou e-mail"| W{"Tem<br/>empresa?"}
+  W -->|"Não"| X["Cria a empresa ou<br/>aceita um convite"]
+  X --> P
+  W -->|"Sim"| P{"Papel na<br/>empresa"}
   P -->|"Analista"| N["Lança despesas<br/>e acompanha status"]
+  P -->|"Admin"| G["Convida a equipe"]
   P -->|"Admin"| Q["Fila de aprovação"]
   N --> Q
   Q -->|"Aprova"| F["Fechamento quinzenal"]
@@ -45,7 +47,13 @@ Itens marcados com fase ainda não estão disponíveis.
 **Acesso**
 - Login com Google, GitHub, e-mail e senha, e Microsoft sob feature flag
 - Cadastro com confirmação de e-mail e recuperação de senha
-- Conta nova fica pendente até um administrador liberar
+
+**Empresas e equipe**
+- Qualquer pessoa cria sua empresa e começa a usar
+- Convite por link pessoal, com papel, validade de 7 dias e uso único
+- Papéis de proprietário, administrador e analista, por empresa
+- Desativação de membros sem perder o histórico
+- Uma conta em várias empresas, com troca pelo menu
 
 **Analista**
 - Lançamento de 12 tipos de despesa, com prévia do valor em tempo real
@@ -58,7 +66,6 @@ Itens marcados com fase ainda não estão disponíveis.
 - Auditoria com filtros por analista, cliente, tipo e período
 - Fechamento quinzenal com resumo por analista e por cliente e pagamento em lote
 - Exports em CSV, XLSX (uma aba por analista ou cliente) e PDF
-- Liberação e bloqueio de contas
 - Cadastro de clientes e configuração de taxas
 
 ### Planejadas
@@ -82,6 +89,9 @@ O navegador mostra só uma prévia. O valor gravado é refeito no servidor e con
 - **Server-first:** leitura em Server Components, escrita em Server Actions validadas com Zod v4.
 - **Sessão centralizada:** `proxy.ts` renova a sessão do Supabase e protege as áreas restritas.
 - **Autorização em camadas:** proxy, layout, guarda em cada leitura e operação, e RLS no PostgreSQL.
+- **Isolamento entre empresas:** toda linha pertence a uma empresa, com RLS por vínculo e chaves compostas que recusam
+  referência cruzada. Há [testes de isolamento](lancaqi-app/supabase/tests/tenant.test.mjs).
+- **Convites seguros:** o banco guarda só o hash do token, e o convite só serve ao e-mail convidado.
 - **Banco que se defende sozinho:** policies e triggers impedem valor, status ou autoria forjados mesmo em chamada direta
   à API, com [testes por papel](lancaqi-app/supabase/tests/rls.test.mjs).
 - **Autenticação sem vazamento:** respostas iguais para conta existente ou não, redirects só para rotas internas.
@@ -114,7 +124,7 @@ cp .env.example .env.local   # ajuste conforme a tabela abaixo
 npm run dev
 ```
 
-O banco precisa das migrations, de uma linha de taxas e do primeiro admin. O passo a passo está em
+O banco precisa das migrations; a empresa é criada no primeiro acesso. O passo a passo está em
 [Ambiente local e deploy](docs/03-runbooks/ambiente-local-e-deploy.md).
 
 ### Variáveis de ambiente
@@ -159,7 +169,7 @@ Credenciais dos provedores OAuth ficam no painel do Supabase, não no app.
 | Começo | [Índice do vault](docs/04-guia-do-projeto/00-indice.md) |
 | Negócio | [Fluxo de reembolsos](docs/04-guia-do-projeto/01-fluxo-reembolsos.md) |
 | Arquitetura | [Visão geral](docs/01-arquitetura/visao-geral.md) · [Mapa de arquivos](docs/01-arquitetura/mapa-de-arquivos.md) · [Banco e RLS](docs/01-arquitetura/banco-e-rls.md) |
-| Decisões | [ADR-001: autenticação](docs/01-arquitetura/adrs/ADR-001-auth-multi-provider.md) · [ADR-002: landing page](docs/01-arquitetura/adrs/ADR-002-landing-page-rotas.md) |
+| Decisões | [ADR-001: autenticação](docs/01-arquitetura/adrs/ADR-001-auth-multi-provider.md) · [ADR-002: landing page](docs/01-arquitetura/adrs/ADR-002-landing-page-rotas.md) · [ADR-003: multi-tenant](docs/01-arquitetura/adrs/ADR-003-multi-tenant.md) |
 | Segurança | [Threat model](docs/02-seguranca/threat-model.md) |
 | Operação | [Ambiente e deploy](docs/03-runbooks/ambiente-local-e-deploy.md) · [Autenticação nos portais](docs/03-runbooks/auth-multi-provider.md) |
 | Andamento | [Estado](docs/00-orquestracao/STATE.md) · [Backlog](docs/00-orquestracao/BACKLOG.md) · [Fila HITL](docs/00-orquestracao/HITL-QUEUE.md) · [Sessões](docs/00-orquestracao/SESSION-LOG.md) |

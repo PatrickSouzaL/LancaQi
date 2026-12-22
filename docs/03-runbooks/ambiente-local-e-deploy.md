@@ -42,20 +42,10 @@ Depois de copiar, ajuste `.env.local` conforme a tabela abaixo e abra `http://lo
 1. Aplicar todos os arquivos de `supabase/migrations/`, na ordem do nome. O repositório não tem `supabase/config.toml`; use
    o SQL Editor ou rode `supabase init` antes de usar a CLI.
 2. O trigger de perfil já vem na migration `20261222120000`.
-3. Criar a linha de taxas, com valores de exemplo:
+3. Ativar o provider no Supabase: [[03-runbooks/auth-multi-provider|Runbook de autenticação]].
+4. Entrar no app e criar a empresa em `/onboarding`. Quem cria vira proprietário, e as taxas nascem com valores padrão.
 
-```sql
-INSERT INTO public.configuracoes_taxas (valor_fixo_escritorio, taxa_km_moto, taxa_km_carro)
-SELECT 30.00, 0.50, 1.00
-WHERE NOT EXISTS (SELECT 1 FROM public.configuracoes_taxas);
-```
-
-4. Ativar o provider no Supabase: [[03-runbooks/auth-multi-provider|Runbook de autenticação]].
-5. Entrar uma vez no app (a conta fica em `/aguardando-aprovacao`) e promover o primeiro admin:
-
-```sql
-UPDATE public.usuarios SET is_admin = true, status_acesso = 'APROVADO' WHERE email = '<EMAIL_ADMIN>';
-```
+Exige PostgreSQL 15 ou superior. Nenhum passo manual de SQL é necessário depois das migrations.
 
 ## Validar antes do commit
 
@@ -67,7 +57,7 @@ npm run build
 
 `lint` e `tsc` podem rodar em paralelo; o `build` vem depois, porque também escreve em `.next/types`.
 
-### Testes de RLS e integridade
+### Testes de banco: RLS, integridade e isolamento entre empresas
 
 Rodam em um PostgreSQL em memória, sem tocar em banco remoto. O PGlite não é dependência do projeto: instale em uma pasta
 temporária fora do repositório.
@@ -90,10 +80,11 @@ Obrigatórios em toda mudança de policy, trigger ou migration.
 
 | Sintoma | Causa provável | Ação |
 | --- | --- | --- |
-| `/login?error=perfil_ausente` | Sem linha em `usuarios`, ou código da Fase 2 sem as migrations | Conferir migrations e trigger |
-| Conta presa em `/aguardando-aprovacao` | Ainda não liberada | Admin libera em `/admin/usuarios` |
+| `/login?error=perfil_ausente` | Sem linha em `usuarios` | Conferir migrations e trigger |
+| Todos caem em erro ao entrar após um deploy | Código multi-tenant sem a migration 5 | Aplicar as migrations pendentes |
+| Conta existente cai em `/onboarding` | Sem empresa, ou vínculo desativado | Gestor convida ou reativa em `/admin/equipe` |
+| Link de convite aponta para o host errado | `NEXT_PUBLIC_SITE_URL` incorreta | Corrigir e fazer novo deploy |
 | Volta deslogado após o provedor | Callback em host diferente | Ajustar `NEXT_PUBLIC_SITE_URL` e as Redirect URLs |
 | `/login?error=auth_callback` | Falha na troca do `code` | Ver o log do servidor |
-| "Não foi possível obter as taxas vigentes" | `configuracoes_taxas` vazia | Executar o passo 3 |
 | `npx tsc` falha com `MODULE_NOT_FOUND` | `node_modules` misturando pnpm e npm | `npm ci`, ou `node node_modules/typescript/bin/tsc --noEmit` |
 | Erro de peer dependency na instalação | `.npmrc` ignorado | Instalar de dentro de `lancaqi-app/` |

@@ -10,13 +10,21 @@ tags: [lancaqi, guia, negocio, reembolso]
 
 ## Papéis
 
+O papel vale dentro de uma empresa. A mesma pessoa pode ser proprietária de uma e analista em outra.
+
 - **Analista:** lança despesas, acompanha o status e vê os próprios totais.
-- **Admin:** decide, audita, fecha a quinzena, cuida de clientes e taxas. Também pode lançar despesas próprias.
+- **Administrador:** decide, audita, fecha a quinzena, cuida de clientes, taxas e analistas. Também pode lançar despesas próprias.
+- **Proprietário:** quem criou a empresa. Faz tudo do administrador e também gerencia administradores.
+
+Abaixo, "admin" significa administrador ou proprietário.
 
 ## Acesso
 
-Toda conta nova nasce **pendente** e vê apenas `/aguardando-aprovacao`. O admin libera ou bloqueia em `/admin/usuarios`;
-bloquear mantém o histórico. O papel de admin só é dado por SQL administrativo.
+1. Conta nova cai em `/onboarding`: cria a própria empresa, com taxas padrão, ou usa um convite.
+2. Em `/admin/equipe`, o gestor gera um link por e-mail e papel. O app não envia mensagem: a pessoa que convida manda o link.
+3. O convite vale 7 dias, uma vez, e só para aquele e-mail. Gerar outro para o mesmo e-mail cancela o anterior.
+4. Desativar um membro corta o acesso na hora e mantém o histórico. Dá para reativar.
+5. Quem está em mais de uma empresa troca pelo menu da conta. Os dados nunca se misturam.
 
 ## Ciclo de vida
 
@@ -48,7 +56,7 @@ O admin pode **excluir** despesa em qualquer status. A exclusão remove também 
 | Deslocamento | Moto, Carro | KM × taxa do veículo |
 | Despesa | Pedágio, Estacionamento, Alimentação, Almoço com cliente, Licença de software, Equipamento, Hospedagem, Passagem, Outros | Valor declarado |
 
-O servidor lê as taxas vigentes e recalcula o valor ao criar e ao editar, e o banco repete o cálculo. O número exibido no formulário é só
+O servidor lê as taxas vigentes da empresa e recalcula o valor ao criar e ao editar, e o banco repete o cálculo. O número exibido no formulário é só
 uma prévia. Mudar as taxas não altera despesas já gravadas; editar uma pendente recalcula com a taxa atual.
 
 ## Regras de preenchimento

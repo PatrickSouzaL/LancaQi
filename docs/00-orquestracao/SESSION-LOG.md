@@ -10,6 +10,31 @@ tags: [lancaqi, orquestracao, log]
 
 Uma entrada por sessão, a mais recente no topo.
 
+## 2026-12-22: Fase 2.5, multi-tenant
+
+**Entregue:** migration com empresas, membros, convites e `organizacao_id`; policies por empresa; camada de acesso, consultas e
+actions filtradas pela empresa ativa; `/onboarding`, `/convite/[token]`, `/admin/equipe` e troca de empresa no menu; ADR-003 e
+ameaças T9 a T11.
+
+**Descobertas**
+
+- Transição de Server Action fica presa de forma intermitente no build de produção (Next 16.2.9 e 16.2.12): o convite era
+  gravado e o link, exibido uma única vez, não aparecia. Contornado com `useRetomarTransicao`.
+- `next build` falha se `.next/dev/types` guardar rotas já removidas. Basta apagar a pasta.
+
+**Decisões de execução**
+
+- Todos os admins legados viram `OWNER`, por serem pares; conta pendente vira vínculo desativado.
+- Convite sem envio de e-mail e preso ao endereço convidado.
+- A migration para se houver mais de uma linha de taxas, em vez de escolher a vigente.
+
+**Validação:** lint, typecheck e build sem erros. 26 testes de banco em memória. A migration também rodou duas vezes em PostgreSQL
+15.20. 25 fluxos no navegador contra PostgreSQL e PostgREST reais, com o Auth simulado e roteiro não versionado: 24 na rodada
+completa e o de lançamento de despesa à parte, após corrigir um seletor do roteiro. Repetições após a correção da transição:
+20 convites, 30 atualizações de lista e 20 criações e trocas de empresa, sem falha.
+
+**Não validado:** Supabase real, provedores OAuth, envio de e-mail e migrations em produção.
+
 ## 2026-12-22: Fase 2, autenticação multi-provedor
 
 **Entregue:** quatro migrations e testes de RLS; login com Google, GitHub, e-mail/senha e Microsoft sob flag; cadastro,

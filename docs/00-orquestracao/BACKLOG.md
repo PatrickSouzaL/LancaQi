@@ -12,6 +12,10 @@ tags: [lancaqi, orquestracao, backlog]
 
 Decisão: [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]]. Falta o bloco B do HITL-001 para valer em produção.
 
+## Fase 2.5: multi-tenant (concluída no código)
+
+Decisão: [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]]. Falta a migration em produção (HITL-002).
+
 ## Fase 3: landing page
 
 Decisão: [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002]].
@@ -21,6 +25,13 @@ Decisão: [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002]].
 - [ ] Metadata pública e imagem de compartilhamento
 
 ## Débitos técnicos
+
+**Empresas**
+
+- [ ] Renomear empresa pela interface
+- [ ] Transferir propriedade e sair de uma empresa
+- [ ] Enviar o convite por e-mail, quando houver SMTP
+- [ ] Remover `usuarios.is_admin` em migration própria, depois do deploy estável
 
 **Segurança**
 
@@ -35,7 +46,8 @@ Decisão: [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002]].
 **Qualidade**
 
 - [ ] Testes unitários de `periodo`, `calculo` e `despesas-tipos`
-- [ ] Versionar testes de ponta a ponta dos fluxos de autenticação
+- [ ] Versionar testes de ponta a ponta de autenticação, convite e isolamento
+- [ ] Rever `useRetomarTransicao` a cada atualização do Next
 - [ ] CI com lint, typecheck, build, testes de RLS e varredura de segredos
 - [ ] `supabase/config.toml` e seed para ambiente local
 

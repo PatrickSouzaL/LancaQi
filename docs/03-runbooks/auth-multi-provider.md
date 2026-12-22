@@ -27,10 +27,10 @@ https://<PROJECT_REF>.supabase.co/auth/v1/callback
 | Bloco | Quando | Passos |
 | --- | --- | --- |
 | **A. Preparação** | Agora | 0 a 5 |
-| **B. Abertura** | Depois do bloco A; o código da Fase 2 já está pronto | 6 a 8 |
+| **B. Abertura** | Depois do bloco A; o código das fases 2 e 2.5 já está pronto | 6 a 8 |
 
 > [!danger] Não abra cadastros antes do bloco B
-> Sem as migrations da Fase 2 em produção, qualquer conta nova consegue ler o cadastro de clientes pela API.
+> Sem as cinco migrations em produção, qualquer conta nova consegue ler o cadastro de clientes pela API.
 
 ---
 
@@ -159,7 +159,7 @@ A rota `/auth/confirm` só responde em produção após o deploy do passo 7.
 | `NEXT_PUBLIC_SITE_URL` | `https://<DOMINIO_PRODUCAO>` |
 | `NEXT_PUBLIC_AUTH_AZURE_ENABLED` | `true` |
 
-- [ ] Criar `NEXT_PUBLIC_AUTH_AZURE_ENABLED` **antes** do deploy da Fase 2. Sem ela, o botão da Microsoft some
+- [ ] Criar `NEXT_PUBLIC_AUTH_AZURE_ENABLED` **antes** do deploy. Sem ela, o botão da Microsoft some
 - [ ] Client secrets de Google, GitHub e Microsoft ficam só no Supabase, nunca na Vercel
 
 ---
@@ -167,13 +167,22 @@ A rota `/auth/confirm` só responde em produção após o deploy do passo 7.
 # Bloco B: abertura
 
 > [!danger] Migrations antes do deploy
-> O código da Fase 2 lê `usuarios.status_acesso`. Publicado antes das migrations, **ninguém consegue entrar**. O contrário
-> é seguro: o código antigo funciona com o banco novo.
+> O código novo lê `membros_organizacao`. Publicado antes das migrations, **ninguém consegue entrar**. O contrário é seguro:
+> o código publicado hoje funciona com o banco novo.
 
 ## 6. Aplicar as migrations
 
 - [ ] Gerar backup do banco (Supabase → **Database → Backups**, ou `pg_dump`)
-- [ ] **SQL Editor:** executar o conteúdo dos quatro arquivos, um por vez, nesta ordem
+- [ ] Conferir os pré-requisitos no **SQL Editor**:
+
+```sql
+SHOW server_version;                             -- 15 ou superior
+SELECT count(*) FROM public.configuracoes_taxas; -- 0 ou 1
+```
+
+Se houver mais de uma linha de taxas, apague as antigas: a quinta migration para, sem alterar nada, em vez de escolher.
+
+- [ ] **SQL Editor:** executar o conteúdo dos cinco arquivos, um por vez, nesta ordem
 
 | Ordem | Arquivo em `lancaqi-app/supabase/migrations/` | Conteúdo |
 | --- | --- | --- |
@@ -181,14 +190,25 @@ A rota `/auth/confirm` só responde em produção após o deploy do passo 7.
 | 2 | `20261222120100_rls_contas_liberadas.sql` | Todas as policies refeitas |
 | 3 | `20261222120200_despesas_integridade.sql` | FK `RESTRICT` e trigger de valor e ciclo de vida |
 | 4 | `20261222120300_clientes_interno.sql` | Coluna `clientes.interno` |
+| 5 | `20261222130000_multi_tenant.sql` | Empresas, membros, convites e isolamento por empresa |
 
-Cada arquivo é uma transação: se falhar, nada dele é aplicado. Rodar de novo é seguro.
+Cada arquivo é uma transação: se falhar, nada dele é aplicado. Rodar de novo é seguro, desde que na sequência completa:
+depois da 5, não rode as anteriores isoladas, porque elas recriam policies antigas.
 
-- [ ] Conferir as contas. Admins e contas Microsoft entram aprovadas; qualquer outra fica pendente, para você avaliar:
+- [ ] Conferir o legado. Tudo fica na "Empresa inicial": admins como `OWNER`, contas Microsoft como `ANALISTA`, e qualquer
+      outra conta desativada, para você avaliar:
 
 ```sql
-SELECT status_acesso, is_admin, count(*) FROM public.usuarios GROUP BY 1, 2;
-SELECT id, email, criado_em FROM public.usuarios WHERE status_acesso = 'PENDENTE';
+SELECT m.role, m.ativo, count(*) FROM public.membros_organizacao m GROUP BY 1, 2;
+SELECT u.email FROM public.membros_organizacao m JOIN public.usuarios u ON u.id = m.usuario_id WHERE NOT m.ativo;
+SELECT count(*) FROM public.despesas WHERE organizacao_id IS NULL; -- 0
+```
+
+- [ ] Conferir que há pelo menos um `OWNER` ativo. Sem ele, ninguém convida nem aprova
+- [ ] Dar o nome real à empresa. Não há tela para isso:
+
+```sql
+UPDATE public.organizacoes SET nome = '<NOME_DA_EMPRESA>' WHERE nome = 'Empresa inicial';
 ```
 
 - [ ] Conferir que existe um trigger de perfil:
@@ -200,8 +220,9 @@ WHERE tgrelid = 'auth.users'::regclass AND NOT tgisinternal;
 
 ## 7. Publicar e abrir
 
-- [ ] Publicar o código da Fase 2: `git push` e merge em `main`
+- [ ] Publicar o código: `git push` e merge em `main`
 - [ ] Testar o login Microsoft de uma conta existente **antes** de seguir
+- [ ] Convidar em `/admin/equipe` quem é da empresa e nunca entrou: conta nova não é mais vinculada sozinha
 - [ ] Marcar os clientes internos em `/admin/clientes`, antes do próximo fechamento
 - [ ] Supabase → Providers: ativar **Google** e **GitHub** com as credenciais guardadas; ativar **Email**
 - [ ] Ligar **Allow new users to sign up**
@@ -221,16 +242,20 @@ responde que os cadastros estão fechados.
 
 **Segurança**
 
-- [ ] Conta nova cai em `/aguardando-aprovacao` e só entra após **Liberar** em `/admin/usuarios`
-- [ ] Conta bloqueada perde o acesso ao recarregar a página
-- [ ] Conta nova tem `is_admin = false`:
+- [ ] Conta nova cai em `/onboarding`, cria uma empresa e não vê cliente, despesa nem membro da empresa inicial
+- [ ] Convite aberto por outro e-mail é recusado; pelo e-mail certo, entra com o papel do convite; na segunda vez, não funciona
+- [ ] Membro desativado em `/admin/equipe` perde o acesso ao recarregar a página
+- [ ] Toda conta tem perfil, e os gestores são os esperados:
 
 ```sql
 SELECT count(*) AS contas_sem_perfil
 FROM auth.users u LEFT JOIN public.usuarios p ON p.id = u.id
 WHERE p.id IS NULL; -- esperado: 0
 
-SELECT id, is_admin FROM public.usuarios WHERE is_admin; -- somente admins conhecidos
+SELECT o.nome, u.email, m.role FROM public.membros_organizacao m
+JOIN public.organizacoes o ON o.id = m.organizacao_id
+JOIN public.usuarios u ON u.id = m.usuario_id
+WHERE m.role <> 'ANALISTA' AND m.ativo;
 ```
 
 - [ ] `/auth/callback?next=//example.com` não sai do domínio
@@ -245,7 +270,7 @@ Vercel; as migrations podem ficar.
 
 ## Antes do corte, com o acesso ainda ativo
 
-- [ ] Garantir que **pelo menos um admin** entre por outro método. Sem isso, o painel fica sem administrador
+- [ ] Garantir que **pelo menos um proprietário** entre por outro método. Sem isso, o painel fica sem administrador
 - [ ] Pedir a cada pessoa que defina uma senha em `/esqueci-senha` enquanto ainda recebe o e-mail corporativo.
       Validar antes com uma conta de teste
 - [ ] Quem for trocar de e-mail precisa ter a conta atualizada antes do corte; entrar com outro e-mail cria uma
@@ -261,7 +286,8 @@ Vercel; as migrations podem ficar.
 
 ## Preservar o histórico
 
-- Para remover o acesso de alguém, use **Bloquear** em `/admin/usuarios`. O efeito é imediato, mesmo com sessão aberta.
+- Para remover o acesso de alguém, use **Desativar** em `/admin/equipe`. O efeito é imediato, mesmo com sessão aberta.
+- Para suspender uma conta em toda a plataforma: `UPDATE public.usuarios SET status_acesso = 'BLOQUEADO' WHERE email = '<EMAIL>';`
 - Não exclua usuários em Authentication → Users. Com as migrations aplicadas, a exclusão de quem tem despesas falha; sem
   elas, apaga o histórico em cascata.
 - Faça um backup antes do corte.

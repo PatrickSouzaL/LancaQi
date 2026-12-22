@@ -8,7 +8,7 @@ tags: [lancaqi, arquitetura, nextjs, supabase]
 
 # Visão geral da arquitetura
 
-App Next.js 16 server-first sobre Supabase. O navegador nunca é fonte de verdade: identidade, papel e
+App Next.js 16 server-first e multi-tenant sobre Supabase. O navegador nunca é fonte de verdade: identidade, papel e
 valor financeiro são resolvidos no servidor, e a RLS decide por último.
 
 ## Stack
@@ -41,9 +41,9 @@ flowchart TD
 
 1. `/login` oferece Microsoft (sob flag), Google, GitHub e e-mail com senha. `/cadastro` cria conta.
 2. OAuth volta em `/auth/callback` (PKCE); links de e-mail, em `/auth/confirm` (`verifyOtp`).
-3. O trigger `handle_new_user()` cria o perfil **pendente**. Um admin libera em `/admin/usuarios`.
-4. `destinoPosLogin()` decide a rota: sem liberação, `/aguardando-aprovacao`; liberado, a área do papel ou um `next`
-   aprovado por `destinoSeguro()`.
+3. O trigger `handle_new_user()` cria só o perfil, sem empresa.
+4. `destinoPosLogin()` decide a rota: convite pendente, `/convite/<token>`; sem empresa, `/onboarding`; com empresa, a área do
+   papel ou um `next` aprovado por `destinoSeguro()`.
 5. `/` encaminha `?code=` para o callback; sem `code`, redireciona conforme sessão e papel.
 
 A base do redirect é `NEXT_PUBLIC_SITE_URL`. Sem ela, usa o host real da requisição. A URL específica
@@ -51,29 +51,46 @@ do deploy é evitada porque o cookie ficaria em outro host.
 
 Decisão: [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]].
 
+## Empresas
+
+O papel é do vínculo entre conta e empresa. A empresa ativa vem de `membros_organizacao`, lida a cada requisição em
+`lib/auth/perfil.ts`; o navegador nunca a define. Toda leitura e escrita filtra por ela, e a RLS confere de novo.
+
+Decisão: [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]].
+
 ## Autorização em camadas
 
 | Camada | Onde | O que garante |
 | --- | --- | --- |
-| 1. Proxy | `lib/supabase/middleware.ts` | Sem sessão em `/admin` ou `/analista` → `/login?redirectTo=` |
-| 2. Layout | `app/(admin)/layout.tsx`, `app/(analista)/layout.tsx` | Conta liberada; área admin exige `is_admin` |
+| 1. Proxy | `lib/supabase/middleware.ts` | Sem sessão em rota protegida → `/login?redirectTo=` |
+| 2. Layout | `app/(admin)/layout.tsx`, `app/(analista)/layout.tsx` | Empresa ativa; área de gestão exige `OWNER` ou `ADMIN` |
 | 2b. DAL | `lib/data/*` | Cada leitura repete a guarda, porque layout e página renderizam em paralelo |
-| 3. Action e Route | `lib/data/guards.ts` (`exigirAcesso`, `exigirAdmin`) | `getUser()` + liberação e papel antes de operar |
-| 4. Banco | Policies RLS e trigger de integridade | Barreira final por linha, valor e transição |
+| 3. Action e Route | `lib/data/guards.ts` (`exigirAcesso`, `exigirAdmin`) | `getUser()` + empresa ativa e papel antes de operar |
+| 4. Banco | Policies RLS e trigger de integridade | Barreira final por empresa, linha, valor e transição |
 
-Um admin pode abrir `/analista/*`; um analista em `/admin/*` volta para `/analista/dashboard`.
+Um gestor pode abrir `/analista/*`; um analista em `/admin/*` volta para `/analista/dashboard`.
 
 ## Escrita
 
 Server Actions em `app/actions/*`. Todas validam com Zod antes de gravar, com exceção de `sair`, que não
 recebe entrada. As transições de status filtram pelo estado de origem, o que evita decisão dupla.
-`valor_calculado` nunca é lido do formulário.
+`valor_calculado` nunca é lido do formulário. Empresa, equipe e convite mudam só por funções do banco.
 
 ## Renderização
 
-As rotas que leem cookies ou `searchParams` são dinâmicas; `/cadastro` e `/esqueci-senha` não leem nenhum dos dois.
+As rotas que leem cookies ou `searchParams` são dinâmicas; `/esqueci-senha` não lê nenhum dos dois.
 Os exports XLSX e PDF fixam `runtime = "nodejs"`, e o `pdfkit` fica fora do bundle
 (`serverExternalPackages`).
+
+### Transição presa após Server Action
+
+No build de produção, a transição de uma action que revalida a rota às vezes fica suspensa sem retomar, e o resultado só
+aparece na renderização seguinte. Medido na tela de equipe: até metade das tentativas, no Next 16.2.9 e também no 16.2.12. O
+estado interno do React mostra a atualização suspensa, sem nova renderização agendada.
+
+`useRetomarTransicao(pendente)` renderiza de novo enquanto houver pendência. Já está em `AuthForm` e `ConvidarForm`. Use em
+formulário novo cujo resultado apareça sem toast nem diálogo fechando, que já causam essa renderização. Ao atualizar o Next,
+meça de novo e remova se não for mais preciso.
 
 ## Limitações conhecidas
 
