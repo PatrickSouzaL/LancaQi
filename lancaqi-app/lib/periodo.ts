@@ -138,7 +138,7 @@ export type PeriodoDashboard = "atual" | "anterior" | "mes-anterior" | "custom";
  * data em UTC e confere se os componentes bateram (rejeita overflow do mês).
  * Barreira contra Type Confusion / injeção lógica antes de a data ir à query.
  */
-const isoDate = z
+export const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Data deve estar no formato YYYY-MM-DD")
   .refine((s) => {

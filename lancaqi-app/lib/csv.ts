@@ -5,8 +5,15 @@
  * colunas corretamente. Campos com separador/aspas/quebra são escapados.
  */
 
-/** Escapa um campo: aspas se contiver separador, aspas ou quebra de linha. */
-export function escaparCampoCsv(valor: string): string {
+/**
+ * Escapa um campo: aspas se contiver separador, aspas ou quebra de linha.
+ *
+ * Texto iniciado por `=`, `+`, `-`, `@`, tab ou CR seria executado como fórmula ao
+ * abrir a planilha (CWE-1236): recebe um apóstrofo na frente. Origem, destino e nome
+ * são digitados por usuários.
+ */
+export function escaparCampoCsv(bruto: string): string {
+  const valor = /^[=+\-@\t\r]/.test(bruto) ? `'${bruto}` : bruto;
   if (/[";\r\n]/.test(valor)) {
     return `"${valor.replace(/"/g, '""')}"`;
   }

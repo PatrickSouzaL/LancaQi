@@ -1,9 +1,8 @@
-import { createClient } from "@/lib/supabase/server";
 import { getDespesasParaAuditoria } from "@/lib/data/despesas";
+import { exigirAdmin } from "@/lib/data/guards";
 import { formatarData, labelStatus, labelTipo } from "@/lib/format";
 import { gerarCsv } from "@/lib/csv";
-import { ehTipoValido } from "@/lib/despesas-tipos";
-import type { TipoDespesa } from "@/lib/types";
+import { lerFiltrosAuditoria } from "@/lib/auditoria-filtros";
 
 /**
  * Exporta o relatório de Auditoria em CSV, respeitando os MESMOS filtros da
@@ -11,41 +10,15 @@ import type { TipoDespesa } from "@/lib/types";
  * Server-side: getUser → is_admin → leitura via RLS (`is_admin()`) → CSV.
  */
 export async function GET(request: Request) {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return new Response("Não autenticado.", { status: 401 });
-  }
-
-  const { data: perfil } = await supabase
-    .from("usuarios")
-    .select("is_admin")
-    .eq("id", user.id)
-    .single();
-
-  if (!(perfil as { is_admin: boolean } | null)?.is_admin) {
-    return new Response("Acesso restrito a administradores.", { status: 403 });
+  const contexto = await exigirAdmin();
+  if (!contexto.ok) {
+    return new Response(contexto.error, { status: 403 });
   }
 
   const { searchParams } = new URL(request.url);
-  const tipoParam = searchParams.get("tipo");
-  const tipo =
-    tipoParam && ehTipoValido(tipoParam)
-      ? (tipoParam as TipoDespesa)
-      : undefined;
-
-  const despesas = await getDespesasParaAuditoria({
-    termo: searchParams.get("q") ?? undefined,
-    clienteId: searchParams.get("cliente") ?? undefined,
-    tipo,
-    dataInicio: searchParams.get("de") ?? undefined,
-    dataFim: searchParams.get("ate") ?? undefined,
-  });
+  const despesas = await getDespesasParaAuditoria(
+    lerFiltrosAuditoria(Object.fromEntries(searchParams)),
+  );
 
   const cabecalho = [
     "Analista",

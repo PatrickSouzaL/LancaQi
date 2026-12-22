@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
 import { getDespesasFechamento } from "@/lib/data/despesas";
+import { exigirAdmin } from "@/lib/data/guards";
 import { formatarData, labelStatus, labelTipo } from "@/lib/format";
 import { gerarCsv } from "@/lib/csv";
 import { periodoFechamento } from "@/lib/periodo";
@@ -16,25 +16,9 @@ import { periodoFechamento } from "@/lib/periodo";
  * casos entram PENDENTE ou NEGADO.
  */
 export async function GET(request: Request) {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return new Response("Não autenticado.", { status: 401 });
-  }
-
-  const { data: perfil } = await supabase
-    .from("usuarios")
-    .select("is_admin")
-    .eq("id", user.id)
-    .single();
-
-  if (!(perfil as { is_admin: boolean } | null)?.is_admin) {
-    return new Response("Acesso restrito a administradores.", { status: 403 });
+  const contexto = await exigirAdmin();
+  if (!contexto.ok) {
+    return new Response(contexto.error, { status: 403 });
   }
 
   // Mesmo recorte da tela: consulta → aprovadas + pagas; vigente → aprovadas.
