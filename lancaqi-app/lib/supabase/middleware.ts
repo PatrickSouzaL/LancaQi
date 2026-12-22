@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-/** Prefixos que exigem sessão válida (áreas Admin e Analista). */
-const ROTAS_PROTEGIDAS = ["/admin", "/analista"];
+/** Prefixos que exigem sessão válida: áreas restritas, onboarding e aceite de convite. */
+const ROTAS_PROTEGIDAS = ["/admin", "/analista", "/onboarding", "/convite"];
 
 /**
  * Atualiza/renova a sessão Supabase a cada request e protege as rotas.

@@ -16,9 +16,9 @@ import type {
 } from "@/lib/types";
 
 /**
- * Dados do próprio analista. O isolamento é garantido pela RLS
- * (`auth.uid() = usuario_id`); adicionalmente filtramos por `usuario_id`
- * explícito como defesa em profundidade (mesmo um admin vê só o próprio aqui).
+ * Dados do próprio analista na empresa ativa. A RLS garante o isolamento; os filtros
+ * explícitos por `usuario_id` e `organizacao_id` fazem um gestor ver só o próprio aqui
+ * e impedem misturar empresas de quem participa de mais de uma.
  */
 
 /** Tarifas vigentes — usadas apenas para a prévia visual no formulário. */
@@ -36,6 +36,7 @@ export async function getDespesasDoAnalista(
   let query = supabase
     .from("despesas")
     .select(DESPESA_SELECT)
+    .eq("organizacao_id", perfil.organizacao.id)
     .eq("usuario_id", perfil.id)
     .order("data", { ascending: false })
     .order("criado_em", { ascending: false });

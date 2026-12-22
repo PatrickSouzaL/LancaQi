@@ -9,7 +9,7 @@ export const SENHA_MINIMO = 12;
 /** Limite do bcrypt, usado pelo Supabase Auth, em bytes. */
 const SENHA_MAXIMO_BYTES = 72;
 
-const email = z
+export const EmailSchema = z
   .string()
   .trim()
   .toLowerCase()
@@ -36,7 +36,7 @@ const REFINE_CONFIRMACAO = {
 };
 
 export const EntrarSchema = z.object({
-  email,
+  email: EmailSchema,
   // Sem política aqui: senhas antigas continuam entrando.
   senha: z.string().min(1, "Informe a senha.").max(200, "Senha muito longa."),
 });
@@ -44,13 +44,13 @@ export const EntrarSchema = z.object({
 export const CadastroSchema = z
   .object({
     nome: z.string().trim().min(2, "Informe seu nome.").max(120, "Nome muito longo."),
-    email,
+    email: EmailSchema,
     senha: senhaNova,
     confirmacao: z.string(),
   })
   .refine(confere, REFINE_CONFIRMACAO);
 
-export const RecuperacaoSchema = z.object({ email });
+export const RecuperacaoSchema = z.object({ email: EmailSchema });
 
 export const RedefinirSchema = z
   .object({ senha: senhaNova, confirmacao: z.string() })

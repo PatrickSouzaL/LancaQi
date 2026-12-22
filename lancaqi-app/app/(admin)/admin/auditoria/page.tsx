@@ -13,7 +13,7 @@ export default async function AuditoriaPage({
   const filtros = lerFiltrosAuditoria(await searchParams);
 
   // Filtros server-side (analista/cliente/tipo/período) + dados para filtro e
-  // edição. Tudo restrito pela RLS `is_admin()`.
+  // edição. Tudo restrito à empresa ativa.
   const [despesas, clientes, taxas] = await Promise.all([
     getDespesasParaAuditoria(filtros),
     getClientes(),

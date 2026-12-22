@@ -1,23 +1,11 @@
+import { ehGestor } from "@/lib/auth/papeis";
+import type { Acesso } from "@/lib/auth/perfil";
+import { caminhoDeConvite } from "@/lib/convites";
 import { rotaInicialPorPapel } from "@/lib/navegacao";
-import type { StatusAcesso } from "@/lib/types";
+import type { PapelOrganizacao } from "@/lib/types";
 
-/** Rota das contas autenticadas que ainda não podem usar o app. */
-export const ROTA_AGUARDANDO = "/aguardando-aprovacao";
-
-interface PerfilAcesso {
-  is_admin: boolean;
-  status_acesso: StatusAcesso;
-}
-
-/**
- * Espelha `public.tem_acesso()` no banco: admin entra salvo se bloqueado; os
- * demais precisam estar aprovados. Aqui é roteamento e UX; a barreira é a RLS.
- */
-export function temAcesso(perfil: PerfilAcesso): boolean {
-  return perfil.is_admin
-    ? perfil.status_acesso !== "BLOQUEADO"
-    : perfil.status_acesso === "APROVADO";
-}
+/** Rota das contas autenticadas sem empresa: criar uma ou usar um convite. */
+export const ROTA_ONBOARDING = "/onboarding";
 
 const BASE_INTERNA = "http://interno.invalid";
 
@@ -28,9 +16,9 @@ const BASE_INTERNA = "http://interno.invalid";
  */
 export function destinoSeguro(
   next: string | null | undefined,
-  isAdmin: boolean,
+  papel: PapelOrganizacao,
 ): string {
-  const padrao = rotaInicialPorPapel(isAdmin);
+  const padrao = rotaInicialPorPapel(papel);
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
     return padrao;
   }
@@ -43,16 +31,27 @@ export function destinoSeguro(
   }
   if (url.origin !== BASE_INTERNA) return padrao;
 
-  const area = isAdmin ? "/admin" : "/analista";
+  const area = ehGestor(papel) ? "/admin" : "/analista";
   return url.pathname === area || url.pathname.startsWith(`${area}/`)
     ? `${url.pathname}${url.search}`
     : padrao;
 }
 
-/** Destino após qualquer login: contas sem acesso vão para a tela de espera. */
-export function destinoPosLogin(
-  perfil: PerfilAcesso,
-  next?: string | null,
-): string {
-  return temAcesso(perfil) ? destinoSeguro(next, perfil.is_admin) : ROTA_AGUARDANDO;
+/**
+ * Destino após qualquer login. Um convite em `next` vale para toda conta, com ou sem
+ * empresa; sem ele, quem não tem empresa (ou está suspenso) vai para o onboarding.
+ */
+export function destinoPosLogin(acesso: Acesso, next?: string | null): string {
+  switch (acesso.estado) {
+    case "erro":
+      return "/login?error=auth_callback";
+    case "sem_perfil":
+      return "/login?error=perfil_ausente";
+    case "suspensa":
+      return ROTA_ONBOARDING;
+    case "sem_empresa":
+      return caminhoDeConvite(next) ?? ROTA_ONBOARDING;
+    case "ok":
+      return caminhoDeConvite(next) ?? destinoSeguro(next, acesso.organizacoes[0].papel);
+  }
 }

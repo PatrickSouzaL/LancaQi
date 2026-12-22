@@ -6,6 +6,7 @@ import { AuthForm } from "@/components/auth/AuthForm";
 import { AuthShell, DivisorOu } from "@/components/auth/AuthShell";
 import { OAuthButtons } from "@/components/auth/OAuthButtons";
 import { mensagemErroLogin } from "@/lib/auth/mensagens";
+import { caminhoDeConvite } from "@/lib/convites";
 
 export const metadata: Metadata = { title: "Entrar — LançaQi" };
 
@@ -24,15 +25,23 @@ export default async function LoginPage({
   const params = await searchParams;
   const next = unico(params.redirectTo);
   const erro = mensagemErroLogin(unico(params.error));
+  const convite = caminhoDeConvite(next);
 
   return (
     <AuthShell
       titulo="LançaQi"
-      descricao="Entre para gerenciar suas despesas e deslocamentos."
+      descricao={
+        convite
+          ? "Entre ou crie uma conta com o e-mail que recebeu o convite."
+          : "Entre para gerenciar suas despesas e deslocamentos."
+      }
       rodape={
         <p>
           Ainda não tem conta?{" "}
-          <Link href="/cadastro" className="font-medium text-primary hover:underline">
+          <Link
+            href={convite ? `/cadastro?redirectTo=${encodeURIComponent(convite)}` : "/cadastro"}
+            className="font-medium text-primary hover:underline"
+          >
             Criar conta
           </Link>
         </p>

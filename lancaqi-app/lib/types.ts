@@ -41,23 +41,48 @@ export type CategoriaDespesa = "DESLOCAMENTO" | "DESPESA";
  */
 export type StatusDespesa = "PENDENTE" | "APROVADO" | "NEGADO" | "PAGO";
 
-/**
- * Liberação da conta (CHECK em `usuarios.status_acesso`). Todo cadastro nasce
- * `PENDENTE`; só o admin aprova ou bloqueia.
- */
-export type StatusAcesso = "PENDENTE" | "APROVADO" | "BLOQUEADO";
+/** Papel dentro de uma empresa (CHECK em `membros_organizacao.role`). */
+export type PapelOrganizacao = "OWNER" | "ADMIN" | "ANALISTA";
 
-export interface Usuario {
+/** Empresa da qual a pessoa é membro ativo, com o papel dela ali. */
+export interface VinculoOrganizacao {
+  id: string; // uuid (organizacoes.id)
+  nome: string;
+  papel: PapelOrganizacao;
+}
+
+/** Perfil básico (tabela `usuarios`), com ou sem empresa. */
+export interface Conta {
   id: string; // uuid (auth.users.id)
   nome: string;
   email: string;
-  is_admin: boolean;
-  status_acesso: StatusAcesso;
 }
 
-/** Linha da tela de liberação de contas (`/admin/usuarios`). */
-export interface UsuarioGestao extends Usuario {
+/** Usuário das áreas restritas. */
+export interface Usuario extends Conta {
+  /** Empresa ativa: todo dado lido ou gravado é dela. */
+  organizacao: VinculoOrganizacao;
+  /** Todas as empresas da pessoa; a primeira é a ativa. */
+  organizacoes: VinculoOrganizacao[];
+}
+
+/** Linha da tela de equipe (`/admin/equipe`). */
+export interface Membro {
+  id: string; // uuid (membros_organizacao.id)
+  usuario_id: string;
+  nome: string;
+  email: string;
+  papel: PapelOrganizacao;
+  ativo: boolean;
   criado_em: string; // timestamptz (ISO)
+}
+
+/** Convite em aberto. O link só existe no momento da criação. */
+export interface ConvitePendente {
+  id: string;
+  email: string;
+  papel: Exclude<PapelOrganizacao, "OWNER">;
+  expira_em: string; // timestamptz (ISO)
 }
 
 export interface Despesa {
@@ -111,7 +136,7 @@ export interface Cliente {
 }
 
 /**
- * Tabela single-row `configuracoes_taxas`. Estes três parâmetros governam o
+ * Taxas da empresa: uma linha de `configuracoes_taxas` por organização. Estes três parâmetros governam o
  * recálculo server-side de `valor_calculado`. ESCRITORIO é valor FIXO por dia
  * presencial (não por km) — por isso não cabe a forma `{ tipo, valor_por_km }`.
  */

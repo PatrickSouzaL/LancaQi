@@ -3,93 +3,67 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 
-import { ROTA_AGUARDANDO, temAcesso } from "@/lib/auth/destino";
+import { ROTA_ONBOARDING } from "@/lib/auth/destino";
+import { ehGestor } from "@/lib/auth/papeis";
+import { lerAcesso, type Acesso } from "@/lib/auth/perfil";
 import { createClient } from "@/lib/supabase/server";
-import type { StatusAcesso, Usuario } from "@/lib/types";
+import type { Usuario } from "@/lib/types";
 
 /**
  * Data Access Layer de autenticação/autorização.
  *
- * Padrão recomendado pelo guia de auth do Next: centraliza a verificação de
- * sessão perto da fonte de dados, memoizada por request com `cache()` para não
- * repetir a query no mesmo render. A checagem de `getUser()` revalida no
- * servidor de Auth do Supabase (não confia apenas no cookie).
+ * Centraliza a verificação perto da fonte de dados, memoizada por request com
+ * `cache()`. `getUser()` revalida no servidor de Auth do Supabase, sem confiar no
+ * cookie; empresa e papel vêm de `membros_organizacao`, nunca do cliente.
  */
-interface UsuarioRow {
-  id: string;
-  nome: string | null;
-  email: string;
-  is_admin: boolean;
-  status_acesso: StatusAcesso;
-}
-
-type Sessao =
-  | { estado: "anonimo" }
-  | { estado: "sem_perfil" }
-  | { estado: "ok"; perfil: Usuario };
+type Sessao = { estado: "anonimo" } | Exclude<Acesso, { estado: "erro" }>;
 
 /**
- * Resolve a sessão sem redirecionar e sem exigir liberação. Base das demais
- * funções e das telas que atendem contas pendentes.
+ * Resolve a sessão sem redirecionar. Base das demais funções e das telas que atendem
+ * contas sem empresa. Falha de consulta lança erro, para o `error.tsx` agir.
  */
 export const getSessao = cache(async (): Promise<Sessao> => {
   const supabase = await createClient();
-
   const {
     data: { user },
-    error: authError,
+    error,
   } = await supabase.auth.getUser();
+  if (error || !user) return { estado: "anonimo" };
 
-  if (authError || !user) return { estado: "anonimo" };
-
-  const { data, error } = await supabase
-    .from("usuarios")
-    .select("id, nome, email, is_admin, status_acesso")
-    .eq("id", user.id)
-    .single();
-
-  if (error || !data) {
-    console.error(
-      "getSessao: perfil não encontrado para o usuário autenticado.",
-      error?.message,
-    );
-    return { estado: "sem_perfil" };
-  }
-
-  const row = data as UsuarioRow;
-  return {
-    estado: "ok",
-    perfil: {
-      id: row.id,
-      nome: row.nome ?? row.email,
-      email: row.email,
-      is_admin: row.is_admin,
-      status_acesso: row.status_acesso,
-    },
-  };
+  const acesso = await lerAcesso(supabase, user.id);
+  if (acesso.estado === "erro") throw new Error("Falha ao carregar a sessão.");
+  return acesso;
 });
 
 /**
- * Perfil do usuário autenticado E liberado. Sem sessão ou perfil → `/login`;
- * pendente ou bloqueado → `/aguardando-aprovacao`. Como toda leitura da área
- * restrita passa por aqui, a checagem vale também na navegação client-side, em
- * que o layout não é reexecutado.
+ * Usuário autenticado e membro ativo de uma empresa. Sem sessão ou perfil → `/login`;
+ * sem empresa ou suspenso → `/onboarding`. Como toda leitura da área restrita passa por
+ * aqui, a checagem vale também na navegação client-side, em que o layout não é reexecutado.
  */
 export const getUsuarioPerfil = cache(async (): Promise<Usuario> => {
   const sessao = await getSessao();
-  if (sessao.estado === "anonimo") redirect("/login");
-  if (sessao.estado === "sem_perfil") redirect("/login?error=perfil_ausente");
-  if (!temAcesso(sessao.perfil)) redirect(ROTA_AGUARDANDO);
-  return sessao.perfil;
+  switch (sessao.estado) {
+    case "anonimo":
+      redirect("/login");
+    case "sem_perfil":
+      redirect("/login?error=perfil_ausente");
+    case "suspensa":
+    case "sem_empresa":
+      redirect(ROTA_ONBOARDING);
+    case "ok": {
+      const [organizacao] = sessao.organizacoes;
+      return { ...sessao.conta, organizacao, organizacoes: sessao.organizacoes };
+    }
+  }
 });
 
 /**
- * Exige privilégio de administrador. Autenticado mas sem `is_admin` → manda
- * para a área do analista (não para /login, pois a sessão é válida).
+ * Exige OWNER ou ADMIN na empresa ativa. Analista → área do analista (não /login, pois
+ * a sessão é válida).
  */
 export const requireAdmin = cache(async (): Promise<Usuario> => {
   const perfil = await getUsuarioPerfil();
-  if (!perfil.is_admin) {
+  if (!ehGestor(perfil.organizacao.papel)) {
     console.error(`requireAdmin: acesso negado à área admin (user=${perfil.id}).`);
     redirect("/analista/dashboard");
   }

@@ -2,15 +2,15 @@ import { NextResponse } from "next/server";
 
 import { destinoPosLogin } from "@/lib/auth/destino";
 import type { CodigoErroLogin } from "@/lib/auth/mensagens";
-import { lerPerfilAcesso } from "@/lib/auth/perfil";
+import { lerAcesso } from "@/lib/auth/perfil";
 import { createClient } from "@/lib/supabase/server";
 import { resolverBaseURL } from "@/lib/url";
 
 /**
  * Callback OAuth (padrão @supabase/ssr): troca o `code` por uma sessão e roteia
- * pelo perfil no banco. Conta pendente ou bloqueada vai para a tela de espera;
- * liberada vai para a área do papel. Um deep-link prévio (`next`, setado pelo
- * proxy) só é honrado se passar por `destinoSeguro`.
+ * pelo vínculo no banco: sem empresa, onboarding; com empresa, a área do papel. Um
+ * deep-link prévio (`next`, setado pelo proxy) só é honrado se for um convite ou passar
+ * por `destinoSeguro`.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -35,9 +35,7 @@ export async function GET(request: Request) {
     return falhar("auth_callback");
   }
 
-  const perfil = await lerPerfilAcesso(supabase, data.user.id);
-  if (!perfil) return falhar("perfil_ausente");
-
+  const acesso = await lerAcesso(supabase, data.user.id);
   const next = searchParams.get("next") ?? searchParams.get("redirectTo");
-  return NextResponse.redirect(`${base}${destinoPosLogin(perfil, next)}`);
+  return NextResponse.redirect(`${base}${destinoPosLogin(acesso, next)}`);
 }

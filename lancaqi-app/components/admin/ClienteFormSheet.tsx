@@ -43,7 +43,7 @@ function valoresDe(cliente?: Cliente): Valores {
  * O `children` é o gatilho (botão) renderizado via `SheetTrigger asChild`.
  *
  * Validação no cliente é a 1ª camada (UX); o servidor revalida com Zod e
- * `is_admin`, e a RLS é a barreira final.
+ * papel, e a RLS é a barreira final.
  */
 export function ClienteFormSheet({
   cliente,

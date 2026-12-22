@@ -74,7 +74,7 @@ const AZURE_ATIVO = process.env.NEXT_PUBLIC_AUTH_AZURE_ENABLED === "true";
 
 /**
  * Botões de login OAuth. O primeiro acesso por aqui também cria a conta, que
- * nasce pendente. `next` é o destino pós-login, validado no callback.
+ * nasce sem empresa. `next` é o destino pós-login, validado no callback.
  */
 export function OAuthButtons({ next }: { next?: string }) {
   const [carregando, setCarregando] = useState<Provedor | null>(null);

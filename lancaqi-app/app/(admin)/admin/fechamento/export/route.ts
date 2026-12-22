@@ -7,7 +7,7 @@ import { periodoFechamento } from "@/lib/periodo";
 /**
  * Exporta as despesas do Fechamento Quinzenal em CSV.
  *
- * Gerado 100% server-side: `getUser()` → `is_admin` → leitura via RLS → CSV.
+ * Gerado 100% server-side: `getUser()` → papel → leitura via RLS → CSV.
  * É um endpoint GET autenticado (cookies de sessão), então o link de download
  * funciona direto no navegador. Separador `;` + BOM para abrir no Excel pt-BR.
  *

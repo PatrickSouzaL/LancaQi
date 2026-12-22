@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { definirAcesso } from "@/app/actions/usuarios-actions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,41 +17,37 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-const TEXTOS = {
-  APROVADO: {
-    botao: "Liberar",
-    titulo: "Liberar acesso?",
-    descricao: "poderá lançar despesas e verá o cadastro de clientes e as taxas.",
-    sucesso: "Acesso liberado.",
-  },
-  BLOQUEADO: {
-    botao: "Bloquear",
-    titulo: "Bloquear acesso?",
-    descricao: "deixará de acessar o app. O histórico de despesas é mantido.",
-    sucesso: "Acesso bloqueado.",
-  },
-} as const;
-
-/** Libera ou bloqueia uma conta, com confirmação. A autorização real é do banco. */
-export function AcessoUsuarioButton({
-  id,
-  nome,
-  status,
+/**
+ * Botão com confirmação para uma Server Action. A autorização real é da action e do
+ * banco.
+ */
+export function ConfirmarAcaoButton({
+  acao,
+  rotulo,
+  alvo,
+  titulo,
+  descricao,
+  sucesso,
+  destrutiva = false,
 }: {
-  id: string;
-  nome: string;
-  status: "APROVADO" | "BLOQUEADO";
+  acao: () => Promise<{ ok: true } | { ok: false; error: string }>;
+  rotulo: string;
+  /** Nome do item, para o leitor de tela diferenciar botões iguais na tabela. */
+  alvo: string;
+  titulo: string;
+  descricao: string;
+  sucesso: string;
+  destrutiva?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const [salvando, startTransition] = useTransition();
-  const t = TEXTOS[status];
 
   function confirmar(e: React.MouseEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const resultado = await definirAcesso(id, status);
+      const resultado = await acao();
       if (resultado.ok) {
-        toast.success(t.sucesso);
+        toast.success(sucesso);
         setAberto(false);
       } else {
         toast.error(resultado.error);
@@ -63,19 +58,15 @@ export function AcessoUsuarioButton({
   return (
     <AlertDialog open={aberto} onOpenChange={setAberto}>
       <AlertDialogTrigger asChild>
-        <Button
-          size="sm"
-          variant={status === "APROVADO" ? "default" : "outline"}
-          aria-label={`${t.botao} ${nome}`}
-        >
-          {t.botao}
+        <Button size="sm" variant="outline" aria-label={`${rotulo} ${alvo}`}>
+          {rotulo}
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t.titulo}</AlertDialogTitle>
+          <AlertDialogTitle>{titulo}</AlertDialogTitle>
           <AlertDialogDescription>
-            <span className="font-medium text-foreground">{nome}</span> {t.descricao}
+            <span className="font-medium text-foreground">{alvo}</span> {descricao}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -84,13 +75,13 @@ export function AcessoUsuarioButton({
             onClick={confirmar}
             disabled={salvando}
             className={
-              status === "BLOQUEADO"
+              destrutiva
                 ? "bg-destructive text-white hover:bg-destructive/90"
                 : undefined
             }
           >
             {salvando && <Loader2 className="size-4 animate-spin" />}
-            {t.botao}
+            {rotulo}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

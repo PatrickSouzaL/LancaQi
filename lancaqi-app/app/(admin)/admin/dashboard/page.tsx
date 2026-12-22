@@ -19,7 +19,7 @@ export default async function DashboardPage({
 }) {
   // RBAC (defesa em profundidade): o layout já exige admin, mas os totais
   // consolidados são reforçados aqui antes de qualquer agregação. A RLS
-  // (`is_admin()`) é a barreira final no banco.
+  // é a barreira final no banco.
   await requireAdmin();
 
   // Período resolvido/validado (Zod) a partir da URL. Input inválido cai em

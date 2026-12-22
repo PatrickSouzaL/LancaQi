@@ -42,7 +42,7 @@ import type { Despesa } from "@/lib/types";
  *
  * As decisões rodam em Server Actions que revalidam esta rota — as linhas
  * decididas somem da fila na próxima renderização. A lista de ids do cliente
- * nunca é autoritativa: o servidor só transiciona PENDENTE e a RLS `is_admin()`
+ * nunca é autoritativa: o servidor só transiciona PENDENTE e a RLS
  * é a barreira final. Cabeçalhos ordenáveis; ordem neutra pela DATA (desc).
  *
  * Lançamentos com data anterior a `inicioQuinzenaAtual` sobreviveram à virada

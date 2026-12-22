@@ -7,7 +7,7 @@ import { lerFiltrosAuditoria } from "@/lib/auditoria-filtros";
 /**
  * Exporta o relatório de Auditoria em CSV, respeitando os MESMOS filtros da
  * tela (analista `q`, `cliente`, `tipo`) — eles chegam como query params.
- * Server-side: getUser → is_admin → leitura via RLS (`is_admin()`) → CSV.
+ * Server-side: getUser → papel na empresa ativa → leitura via RLS → CSV.
  */
 export async function GET(request: Request) {
   const contexto = await exigirAdmin();

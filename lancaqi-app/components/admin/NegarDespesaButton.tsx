@@ -26,7 +26,7 @@ const MAX_MOTIVO = 1000;
  * O motivo é obrigatório: a validação client-side dá feedback imediato, mas a
  * regra real vive no servidor (Zod em `negarDespesa`) + CHECK no banco. O texto
  * é gravado parametrizado (sem SQLi) e exibido ao analista como texto puro
- * (escape do React, sem HTML → sem XSS). Autorização real na RLS (`is_admin()`).
+ * (escape do React, sem HTML → sem XSS). Autorização real na RLS.
  */
 export function NegarDespesaButton({
   id,

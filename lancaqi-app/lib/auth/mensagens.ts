@@ -7,9 +7,9 @@ const MENSAGENS = {
   link_invalido:
     "Este link expirou ou já foi usado. Se você acabou de confirmar o e-mail, tente entrar. Se for recuperação de senha, peça um novo link.",
   cadastro_fechado:
-    "Novos cadastros estão fechados no momento. Fale com o administrador.",
+    "Novos cadastros estão fechados no momento. Tente mais tarde.",
   perfil_ausente:
-    "Sua conta ainda não tem um perfil no LançaQi. Fale com o administrador.",
+    "Não encontramos o perfil desta conta. Fale com o suporte.",
 } as const;
 
 export type CodigoErroLogin = keyof typeof MENSAGENS;

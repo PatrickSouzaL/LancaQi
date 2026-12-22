@@ -7,9 +7,10 @@ import type { AuthState } from "@/app/actions/auth-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRetomarTransicao } from "@/hooks/use-retomar-transicao";
 
 export interface CampoAuth {
-  nome: "nome" | "email" | "senha" | "confirmacao";
+  nome: "nome" | "email" | "senha" | "confirmacao" | "empresa" | "convite";
   label: string;
   tipo: "text" | "email" | "password";
   autoComplete: string;
@@ -19,7 +20,7 @@ export interface CampoAuth {
 }
 
 /**
- * Formulário das telas de autenticação. Liga os campos a uma Server Action via
+ * Formulário das telas de autenticação e de entrada em uma empresa. Liga os campos a uma Server Action via
  * `useActionState`, então funciona antes da hidratação. A validação que vale é a
  * do servidor; `noValidate` mantém as mensagens no mesmo idioma e estilo.
  */
@@ -29,14 +30,17 @@ export function AuthForm({
   botao,
   enviando,
   next,
+  variante = "default",
 }: {
   acao: (anterior: AuthState, formData: FormData) => Promise<AuthState>;
   campos: CampoAuth[];
   botao: string;
   enviando: string;
   next?: string;
+  variante?: "default" | "outline";
 }) {
   const [estado, executar, pendente] = useActionState(acao, null);
+  useRetomarTransicao(pendente);
 
   if (estado?.ok) {
     return (
@@ -66,9 +70,9 @@ export function AuthForm({
         const erro = erros[c.nome];
         const descricaoId = `${c.nome}-descricao`;
         const inicial =
-          c.nome === "nome" || c.nome === "email"
-            ? estado?.valores?.[c.nome]
-            : undefined;
+          c.nome === "senha" || c.nome === "confirmacao"
+            ? undefined
+            : estado?.valores?.[c.nome];
         return (
           <div key={c.nome} className="grid gap-2">
             <div className="flex items-center justify-between gap-2">
@@ -101,7 +105,7 @@ export function AuthForm({
         );
       })}
 
-      <Button type="submit" disabled={pendente} className="h-11 w-full">
+      <Button type="submit" variant={variante} disabled={pendente} className="h-11 w-full">
         {pendente ? (
           <>
             <Loader2 className="size-4 animate-spin" />

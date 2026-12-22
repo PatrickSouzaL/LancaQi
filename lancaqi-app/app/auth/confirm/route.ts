@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 
 import { destinoPosLogin } from "@/lib/auth/destino";
 import type { CodigoErroLogin } from "@/lib/auth/mensagens";
-import { lerPerfilAcesso } from "@/lib/auth/perfil";
+import { lerAcesso } from "@/lib/auth/perfil";
 import { marcarRecuperacao } from "@/lib/auth/recuperacao";
+import { retirarConvite } from "@/lib/auth/retorno";
 import { ConfirmacaoSchema } from "@/lib/auth/schemas";
 import { createClient } from "@/lib/supabase/server";
 import { resolverBaseURL } from "@/lib/url";
@@ -11,7 +12,8 @@ import { resolverBaseURL } from "@/lib/url";
 /**
  * Links dos e-mails do Supabase (confirmação de cadastro e recuperação de senha).
  * Verifica o `token_hash` no servidor e grava a sessão. O destino é decidido pelo
- * tipo do link e pelo perfil: nenhum destino é aceito da URL.
+ * tipo do link e pelo vínculo: nenhum destino é aceito da URL. Quem se cadastrou a partir
+ * de um convite volta a ele pelo cookie gravado no cadastro.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -37,9 +39,9 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${base}/redefinir-senha`);
   }
 
-  const perfil = await lerPerfilAcesso(supabase, data.user.id);
-  if (!perfil) return falhar("perfil_ausente");
-  return NextResponse.redirect(`${base}${destinoPosLogin(perfil)}`);
+  const acesso = await lerAcesso(supabase, data.user.id);
+  const destino = destinoPosLogin(acesso, await retirarConvite());
+  return NextResponse.redirect(`${base}${destino}`);
 }
 
 /**

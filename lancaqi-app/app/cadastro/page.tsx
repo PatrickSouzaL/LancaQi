@@ -6,28 +6,48 @@ import { AuthForm } from "@/components/auth/AuthForm";
 import { AuthShell, DivisorOu } from "@/components/auth/AuthShell";
 import { OAuthButtons } from "@/components/auth/OAuthButtons";
 import { SENHA_MINIMO } from "@/lib/auth/schemas";
+import { caminhoDeConvite } from "@/lib/convites";
 
 export const metadata: Metadata = { title: "Criar conta — LançaQi" };
 
-/** Cadastro. Toda conta nova fica pendente até a liberação de um administrador. */
-export default function CadastroPage() {
+/**
+ * Cadastro. A conta nasce sem empresa: depois dele, a pessoa cria a própria ou aceita um
+ * convite. `redirectTo` só interessa quando é um convite.
+ */
+export default async function CadastroPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ redirectTo?: string | string[] }>;
+}) {
+  const { redirectTo } = await searchParams;
+  const convite =
+    caminhoDeConvite(typeof redirectTo === "string" ? redirectTo : null) ?? undefined;
+
   return (
     <AuthShell
       titulo="Criar conta"
-      descricao="Um administrador libera o acesso depois do cadastro."
+      descricao={
+        convite
+          ? "Use o e-mail que recebeu o convite."
+          : "Depois do cadastro, crie sua empresa ou entre com um convite."
+      }
       rodape={
         <p>
           Já tem conta?{" "}
-          <Link href="/login" className="font-medium text-primary hover:underline">
+          <Link
+            href={convite ? `/login?redirectTo=${encodeURIComponent(convite)}` : "/login"}
+            className="font-medium text-primary hover:underline"
+          >
             Entrar
           </Link>
         </p>
       }
     >
-      <OAuthButtons />
+      <OAuthButtons next={convite} />
       <DivisorOu />
       <AuthForm
         acao={cadastrar}
+        next={convite}
         botao="Criar conta"
         enviando="Criando conta..."
         campos={[

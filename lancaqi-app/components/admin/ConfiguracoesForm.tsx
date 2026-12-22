@@ -20,11 +20,11 @@ import type { ConfiguracoesTaxas } from "@/lib/types";
 
 /**
  * Formulário das taxas que governam o recálculo dos reembolsos. Edita a LINHA
- * ÚNICA de `configuracoes_taxas` (sempre UPDATE, nunca INSERT).
+ * da empresa em `configuracoes_taxas` (sempre UPDATE, nunca INSERT).
  *
  * ESCRITORIO é valor FIXO por dia; MOTO/CARRO são R$/km. A validação aqui é só
  * a primeira camada (UX). No alvo, a Server Action revalida com Zod (number ≥ 0)
- * e `is_admin()` antes de gravar — e todo `valor_calculado` é recalculado no
+ * e o papel antes de gravar — e todo `valor_calculado` é recalculado no
  * servidor a partir destes parâmetros.
  */
 type CampoTaxa = "valor_fixo_escritorio" | "taxa_km_moto" | "taxa_km_carro";
@@ -84,7 +84,7 @@ export function ConfiguracoesForm({
     setErros(novosErros);
     if (Object.keys(novosErros).length > 0) return;
 
-    // O valor final é revalidado no servidor (Zod + is_admin); o cliente só
+    // O valor final é revalidado no servidor (Zod + papel); o cliente só
     // monta o FormData. UPDATE na linha única — nunca INSERT.
     const fd = new FormData();
     fd.set("valor_fixo_escritorio", valores.valor_fixo_escritorio);

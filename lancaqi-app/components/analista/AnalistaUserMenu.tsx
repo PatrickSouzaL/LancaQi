@@ -3,6 +3,7 @@
 import { LogOut } from "lucide-react";
 
 import { sair } from "@/app/actions/auth-actions";
+import { EmpresasMenu } from "@/components/EmpresasMenu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -12,22 +13,20 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ROTULO_PAPEL } from "@/lib/auth/papeis";
 import { iniciais } from "@/lib/format";
+import type { Usuario } from "@/lib/types";
 
 /**
- * Identidade do analista na topbar com menu de conta (Sair).
+ * Identidade do analista na topbar com menu de conta (empresas e Sair).
  *
  * `"use client"` por causa do DropdownMenu (Radix). O logout reusa a mesma
  * Server Action do admin (`sair`) — `<form action>` para progressive
  * enhancement, com `DropdownMenuItem asChild` preservando estilo/foco.
  */
-export function AnalistaUserMenu({
-  nome,
-  email,
-}: {
-  nome: string;
-  email: string;
-}) {
+export function AnalistaUserMenu({ usuario }: { usuario: Usuario }) {
+  const { nome, email, organizacao, organizacoes } = usuario;
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -37,7 +36,9 @@ export function AnalistaUserMenu({
         >
           <div className="hidden text-right sm:block">
             <p className="text-sm font-medium leading-none">{nome}</p>
-            <p className="text-xs text-muted-foreground">Analista</p>
+            <p className="text-xs text-muted-foreground">
+              {ROTULO_PAPEL[organizacao.papel]}
+            </p>
           </div>
           <Avatar className="size-9">
             <AvatarFallback className="bg-primary/10 text-sm text-primary">
@@ -54,6 +55,7 @@ export function AnalistaUserMenu({
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <EmpresasMenu organizacoes={organizacoes} />
         <form action={sair}>
           <DropdownMenuItem asChild>
             <button type="submit" className="w-full cursor-pointer">

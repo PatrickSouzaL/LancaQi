@@ -4,9 +4,8 @@
  *
  * Ícones e rótulos conforme Visao_Administrador.md → seção "Navegação".
  *
- * Visibilidade por papel: estas são telas administrativas. No alvo, a
- * renderização é condicionada a `is_admin()` e protegida no servidor pela RLS
- * — esconder o menu nunca é a barreira de segurança.
+ * Visibilidade por papel: estas são telas de gestão (OWNER e ADMIN), protegidas no
+ * servidor e pela RLS — esconder o menu nunca é a barreira de segurança.
  */
 import {
   CalendarClock,
@@ -16,10 +15,13 @@ import {
   PlusCircle,
   ShieldCheck,
   SlidersHorizontal,
-  UserCheck,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
+
+import { ehGestor } from "@/lib/auth/papeis";
+import type { PapelOrganizacao } from "@/lib/types";
 
 export interface ItemNavegacao {
   titulo: string;
@@ -33,7 +35,7 @@ export const NAV_ADMIN: ItemNavegacao[] = [
   { titulo: "Aprovações", href: "/admin/aprovacoes", icone: ClipboardCheck },
   { titulo: "Auditoria", href: "/admin/auditoria", icone: ShieldCheck },
   { titulo: "Clientes", href: "/admin/clientes", icone: Users },
-  { titulo: "Usuários", href: "/admin/usuarios", icone: UserCheck },
+  { titulo: "Equipe", href: "/admin/equipe", icone: UsersRound },
   {
     titulo: "Fechamento Quinzenal",
     href: "/admin/fechamento",
@@ -56,12 +58,11 @@ export const NAV_ANALISTA: ItemNavegacao[] = [
 ];
 
 /**
- * Rota inicial do usuário resolvida pelo papel no banco (`usuarios.is_admin`).
- * Fonte única de verdade do roteamento pós-login — usada na raiz `/` e no
- * callback OAuth. Sem `is_admin` (padrão de novos usuários) → área do analista.
+ * Rota inicial resolvida pelo papel na empresa ativa (`membros_organizacao.role`).
+ * Fonte única de verdade do roteamento pós-login.
  */
-export function rotaInicialPorPapel(isAdmin: boolean): string {
-  return isAdmin ? "/admin/dashboard" : "/analista/dashboard";
+export function rotaInicialPorPapel(papel: PapelOrganizacao): string {
+  return ehGestor(papel) ? "/admin/dashboard" : "/analista/dashboard";
 }
 
 /** Resolve o título da seção atual a partir do pathname (match por prefixo). */

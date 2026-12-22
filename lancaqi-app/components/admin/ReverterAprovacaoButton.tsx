@@ -20,8 +20,8 @@ import { Button } from "@/components/ui/button";
 
 /**
  * Reverte uma aprovação feita por engano (status APROVADO → PENDENTE): a despesa
- * volta para a fila de Aprovações e sai do Fechamento. Autorização real na RLS
- * (`is_admin()`); a action só transiciona quem está APROVADO. Confirmação com
+ * volta para a fila de Aprovações e sai do Fechamento. Autorização real na RLS;
+ * a action só transiciona quem está APROVADO. Confirmação com
  * spinner; o diálogo só fecha após a conclusão.
  */
 export function ReverterAprovacaoButton({

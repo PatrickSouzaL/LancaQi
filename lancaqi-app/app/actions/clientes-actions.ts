@@ -7,9 +7,9 @@ import { exigirAdmin } from "@/lib/data/guards";
 
 /**
  * Server Actions de Clientes (CRUD). Mesma disciplina das demais ações admin:
- * `exigirAdmin()` (getUser + is_admin) → Zod → operação tipada →
- * `revalidatePath`. A RLS (policy "modificacao apenas para administradores") é
- * a barreira final; a checagem aqui é defesa em profundidade e dá feedback claro.
+ * `exigirAdmin()` (getUser + papel na empresa ativa) → Zod → operação tipada →
+ * `revalidatePath`. A RLS é a barreira final; a checagem aqui é defesa em profundidade
+ * e dá feedback claro.
  */
 
 export type ClienteState =
@@ -87,7 +87,7 @@ export async function criarCliente(formData: FormData): Promise<ClienteState> {
 
   const { error } = await ctx.supabase
     .from("clientes")
-    .insert(payloadDe(parsed.data));
+    .insert({ ...payloadDe(parsed.data), organizacao_id: ctx.organizacaoId });
 
   if (error) {
     console.error("criarCliente: falha no INSERT.", error.message);
@@ -124,6 +124,7 @@ export async function editarCliente(formData: FormData): Promise<ClienteState> {
     .from("clientes")
     .update(payloadDe(parsed.data))
     .eq("id", id.data)
+    .eq("organizacao_id", ctx.organizacaoId)
     .select("id");
 
   if (error) {
@@ -158,6 +159,7 @@ export async function excluirCliente(
     .from("clientes")
     .delete()
     .eq("id", parsedId.data)
+    .eq("organizacao_id", ctx.organizacaoId)
     .select("id");
 
   if (error) {

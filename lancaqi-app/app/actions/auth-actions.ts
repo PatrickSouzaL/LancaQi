@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import type { z } from "zod";
 
 import { destinoPosLogin } from "@/lib/auth/destino";
-import { lerPerfilAcesso } from "@/lib/auth/perfil";
+import { lerAcesso } from "@/lib/auth/perfil";
 import { limparRecuperacao, recuperacaoAtiva } from "@/lib/auth/recuperacao";
+import { guardarConvite } from "@/lib/auth/retorno";
 import {
   CadastroSchema,
   EntrarSchema,
@@ -26,7 +27,7 @@ export type AuthState =
       error?: string;
       fieldErrors?: Record<string, string>;
       /** Devolvidos para o formulário não perder o que foi digitado. Nunca a senha. */
-      valores?: { nome?: string; email?: string };
+      valores?: Partial<Record<"nome" | "email" | "empresa" | "convite", string>>;
     }
   | null;
 
@@ -88,17 +89,14 @@ export async function entrarComSenha(
     };
   }
 
-  const perfil = await lerPerfilAcesso(supabase, data.user.id);
-  redirect(
-    perfil
-      ? destinoPosLogin(perfil, texto(formData, "next"))
-      : "/login?error=perfil_ausente",
-  );
+  const acesso = await lerAcesso(supabase, data.user.id);
+  redirect(destinoPosLogin(acesso, texto(formData, "next")));
 }
 
 /**
- * Cadastro com e-mail e senha. A conta nasce pendente e sem privilégio pelo
- * trigger `handle_new_user()`; daqui só sai o nome como metadado.
+ * Cadastro com e-mail e senha. A conta nasce sem empresa pelo trigger
+ * `handle_new_user()`; daqui só sai o nome como metadado. Um convite em `next` é
+ * guardado até a confirmação do e-mail.
  */
 export async function cadastrar(
   _anterior: AuthState,
@@ -133,7 +131,7 @@ export async function cadastrar(
     if (error.code === "signup_disabled" || error.code === "email_provider_disabled") {
       return {
         ok: false,
-        error: "Novos cadastros estão fechados no momento. Fale com o administrador.",
+        error: "Novos cadastros estão fechados no momento. Tente mais tarde.",
         valores,
       };
     }
@@ -154,6 +152,9 @@ export async function cadastrar(
     console.error("cadastrar: confirmação de e-mail está DESLIGADA no Supabase.");
     await supabase.auth.signOut({ scope: "local" });
   }
+
+  // Também quando o cadastro falhou: a resposta não pode variar com a conta.
+  await guardarConvite(texto(formData, "next"));
 
   return {
     ok: true,
@@ -235,8 +236,7 @@ export async function redefinirSenha(
   }
   await limparRecuperacao();
 
-  const perfil = await lerPerfilAcesso(supabase, user.id);
-  redirect(perfil ? destinoPosLogin(perfil) : "/login?error=perfil_ausente");
+  redirect(destinoPosLogin(await lerAcesso(supabase, user.id)));
 }
 
 /**
