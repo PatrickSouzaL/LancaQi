@@ -136,3 +136,7 @@ temp/
 
 # relatorios de auditoria
 gitleaks-report.json
+
+# estado local da Supabase CLI (identificadores do projeto)
+/supabase/.temp/
+/supabase/.branches/

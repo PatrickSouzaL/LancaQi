@@ -35,7 +35,7 @@ function revalidarDespesas() {
 // O Admin decide antes do Fechamento: APROVADO entra na fila de pagamento;
 // NEGADO é terminal e sai do fechamento (com motivo registrado). Cada decisão
 // grava um registro imutável em `despesas_aprovacoes` (trilha de auditoria).
-// Ver `_docs/02-Architecture/feature_expense_approval.md`.
+// Ver `docs/04-guia-do-projeto/01-fluxo-reembolsos.md`.
 
 const IdSchema = z.string().uuid("Identificador inválido.");
 
