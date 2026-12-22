@@ -14,6 +14,12 @@ O código do app vive em `lancaqi-app/`. Este arquivo é só o índice; carregue
 O Next 16 tem mudanças incompatíveis com versões anteriores. Na dúvida, consulte
 `lancaqi-app/node_modules/next/dist/docs/` antes de escrever código.
 
+## Modo de trabalho: AI-first, autonomia máxima
+
+Prompt de correção, evolução ou feature é executado do plano ao commit local, sem microaprovações e sem pedir que a pessoa
+rode comandos. HITL só para portal externo, migration em produção ou custo real. `git push` só quando pedido.
+Regras completas em `AGENTS.md` §1.
+
 ## Leitura mínima no início da sessão
 
 1. `AGENTS.md`
@@ -48,13 +54,15 @@ npm run build        # build de produção
 - `lint` e `tsc` podem rodar em paralelo. Rode o `build` depois do `tsc`: os dois usam `.next/types`.
 - Se `npx tsc` falhar com `MODULE_NOT_FOUND`, use `node node_modules/typescript/bin/tsc --noEmit`.
 - O gerenciador do projeto é o **npm** (`package-lock.json`). Não versione `pnpm-lock.yaml`.
-- Ainda não há suíte de testes automatizados. Não afirme que "os testes passaram".
+- Só o banco tem testes automatizados (`supabase/tests/`, ver runbook de ambiente). Mudou policy, trigger ou
+  migration, rode-os. O app não tem suíte: não afirme que "os testes passaram" sem dizer quais.
 
 ## Regras que não se negociam
 
 - Autorização no servidor: `supabase.auth.getUser()` + consulta em `usuarios`. Nunca `getSession()`.
+- Toda leitura em `lib/data/*` exige `getUsuarioPerfil()` ou `requireAdmin()`; toda action, `exigirAcesso()` ou `exigirAdmin()`.
 - `usuarios.is_admin` jamais vem do cliente nem de metadados do provedor.
-- Valor financeiro é sempre recalculado no servidor.
+- Valor financeiro é sempre recalculado no servidor e no banco: `lib/calculo.ts` e o trigger de `despesas` andam juntos.
 - Nunca leia, imprima ou copie valores de `.env*`. Use placeholders (`<SUPABASE_URL>`).
 - O repositório é **público**: nada de nome de empresa, cliente, URL interna ou caminho local.
 - Documente mudança crítica por conta própria e avise em uma linha o que registrou.

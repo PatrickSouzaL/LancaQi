@@ -15,14 +15,15 @@ Ameaças: `docs/02-seguranca/threat-model.md`. Painéis: `docs/03-runbooks/auth-
 | Cliente browser | `lib/supabase/client.ts` |
 | Cliente servidor (async) | `lib/supabase/server.ts` |
 | Renovação de sessão e bloqueio de rotas | `proxy.ts` → `lib/supabase/middleware.ts` |
-| Perfil e guarda de página | `lib/data/auth.ts` (`getUsuarioPerfil`, `requireAdmin`) |
-| Guarda de action e route | `lib/data/guards.ts` (`exigirAdmin`) |
-| OAuth Microsoft (`azure`) | `components/auth/LoginButton.tsx` |
-| Troca PKCE | `app/auth/callback/route.ts` |
+| Perfil e guarda de página | `lib/data/auth.ts` (`getSessao`, `getUsuarioPerfil`, `requireAdmin`) |
+| Guarda de action e route | `lib/data/guards.ts` (`exigirAcesso`, `exigirAdmin`) |
+| Destino pós-login | `lib/auth/destino.ts` (`destinoPosLogin`, `destinoSeguro`, `temAcesso`) |
+| Zod e política de senha | `lib/auth/schemas.ts` |
+| OAuth e flag do Azure | `components/auth/OAuthButtons.tsx` |
+| Actions | `app/actions/auth-actions.ts` |
+| PKCE e links de e-mail | `app/auth/callback/route.ts`, `app/auth/confirm/route.ts` |
+| Liberação de contas | `/admin/usuarios` → RPC `definir_acesso_usuario` |
 | URL canônica | `lib/url.ts` |
-
-Google, GitHub, e-mail/senha, `/cadastro`, `/esqueci-senha`, `/redefinir-senha`, `/auth/confirm` e a
-flag `NEXT_PUBLIC_AUTH_AZURE_ENABLED` são **Fase 2**. Confira o código antes de assumir que existem.
 
 ## Regras
 
@@ -35,22 +36,8 @@ flag `NEXT_PUBLIC_AUTH_AZURE_ENABLED` são **Fase 2**. Confira o código antes d
 
 ## Destino pós-login seguro
 
-```ts
-/** Só aceita caminho interno pertencente à área do papel. */
-export function destinoSeguro(next: string | null, isAdmin: boolean): string {
-  const padrao = rotaInicialPorPapel(isAdmin);
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
-    return padrao;
-  }
-  const area = isAdmin ? "/admin" : "/analista";
-  const { pathname, search } = new URL(next, "http://interno.invalid");
-  return pathname === area || pathname.startsWith(`${area}/`)
-    ? `${pathname}${search}`
-    : padrao;
-}
-```
-
-Use a mesma função em `/auth/callback` e `/auth/confirm`.
+Use sempre `destinoPosLogin(perfil, next)`: sem liberação, `/aguardando-aprovacao`; liberado, `next` validado por
+`destinoSeguro` ou a rota inicial do papel. Nunca concatene `next` por conta própria.
 
 ## OAuth multi-provedor
 
@@ -69,7 +56,8 @@ Use a mesma função em `/auth/callback` e `/auth/confirm`.
 
 - Valida `token_hash` e `type` com Zod (`signup`, `email`, `recovery`).
 - Chama `supabase.auth.verifyOtp({ type, token_hash })`.
-- `recovery` vai sempre para `/redefinir-senha`; os demais usam `destinoSeguro`.
+- `recovery` marca a sessão (`lib/auth/recuperacao.ts`) e vai para `/redefinir-senha`; nenhum destino vem da URL.
+- `HEAD` responde 200 sem consumir o token.
 - Falha leva a `/login` com código de erro genérico, nunca a mensagem do Supabase.
 - Scanners de e-mail podem abrir o link antes do usuário e consumir o token. A tela de erro deve
   orientar a entrar normalmente ou pedir um novo link.
@@ -84,8 +72,8 @@ Use a mesma função em `/auth/callback` e `/auth/confirm`.
 
 - `SECURITY DEFINER` com `SET search_path = public`.
 - Nome: `COALESCE` de `full_name`, `name`, `user_name` e prefixo do e-mail.
-- `is_admin` gravado como `false` literal. `ON CONFLICT (id) DO NOTHING`.
-- `CREATE TRIGGER on_auth_user_created` faz parte da migration: hoje ele não está versionado.
+- `is_admin = false` e `status_acesso = 'PENDENTE'` literais. `ON CONFLICT (id) DO NOTHING`.
+- Trigger criado na migration `20261222120000`, se nenhum outro já chamar a função.
 - `ON CONFLICT (id)` não cobre a constraint `usuarios_email_key`; ver ADR-001.
 
 ## Antes de concluir
@@ -94,4 +82,5 @@ Use a mesma função em `/auth/callback` e `/auth/confirm`.
 - [ ] Usuário novo nasce sem admin e sem acesso aos dados internos
 - [ ] Mensagens idênticas para e-mail existente e inexistente
 - [ ] Login Microsoft continua funcionando com a flag ligada
-- [ ] `lint`, `tsc --noEmit` e `build` passam
+- [ ] Página nova não envia dados a conta pendente (a guarda fica na leitura, não só no layout)
+- [ ] `lint`, `tsc --noEmit`, `build` e `supabase/tests/` passam

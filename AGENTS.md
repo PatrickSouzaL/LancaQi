@@ -1,6 +1,6 @@
 # AGENTS.md: governança do LançaQi
 
-Modelo **executor-first** e **secure by design**. Vale para qualquer agente de IA neste repositório.
+Modelo **AI-first**, **executor-first** e **secure by design**. Vale para qualquer agente de IA neste repositório.
 
 ## §0 Stack real e arquitetura
 
@@ -17,7 +17,10 @@ Detalhes: `docs/01-arquitetura/visao-geral.md`.
 
 ### Execução autônoma total (padrão)
 
-Ao receber uma ordem, a equipe executa **tudo** localmente, sem parar para microaprovações:
+**Diretriz permanente:** todo prompt de correção, evolução ou feature é executado de forma autônoma pelo máximo de tempo
+possível, do plano ao commit, em um único ciclo. A pessoa só é acionada no fim, ou via `HITL-QUEUE.md`.
+
+Sem parar para microaprovações, a equipe assume:
 
 - decisões técnicas e arquiteturais internas;
 - criação e refatoração de código;
@@ -26,7 +29,10 @@ Ao receber uma ordem, a equipe executa **tudo** localmente, sem parar para micro
 - sincronização de `docs/` e `README.md`;
 - commits locais atômicos.
 
-**É proibido** pedir ao humano que rode scripts locais ou que aprove passos rotineiros.
+**É proibido** pedir ao humano que rode scripts locais ou que aprove passos rotineiros. Falhou lint, typecheck, build ou
+teste? Corrija e rode de novo antes de encerrar.
+
+**Entrega final:** resumo do que mudou, commits gerados e os passos exatos que restaram em portais externos.
 
 ### Barreira externa (único motivo de HITL)
 
@@ -60,7 +66,8 @@ realmente independente.
 1. **Contexto mínimo:** este arquivo, último bloco do `STATE.md` e HITL abertos.
 2. **Plano rápido:** escopo, arquivos afetados, riscos.
 3. **Implementação completa + hardening:** validação, autorização e erros já na primeira versão.
-4. **Validação automática:** `lint`, `tsc --noEmit`, `build` e varredura de segredos.
+4. **Validação automática:** `lint`, `tsc --noEmit`, `build` e varredura de segredos. Mudou o banco? Rode também
+   `supabase/tests/`.
 5. **Commit atômico** com mensagem no padrão Conventional Commits.
 6. **Registro:** `STATE.md` e `SESSION-LOG.md` sempre; `docs/` e `README.md` quando houver feature
    nova ou mudança arquitetural.
@@ -72,7 +79,8 @@ Só marque algo como concluído depois de validar. Se um passo falhou ou foi pul
 1. **Autorização no servidor** sempre via `supabase.auth.getUser()` + consulta em `usuarios`.
    Nunca confie em `getSession()` nem em claims vindas do cliente.
 2. **`usuarios.is_admin` é imutável** por cadastro ou cliente. Todo usuário nasce `is_admin = false`;
-   a promoção é feita só por SQL administrativo.
+   a promoção é feita só por SQL administrativo. Conta nova nasce `PENDENTE` e não lê dados até ser liberada.
+   Toda leitura em `lib/data/*` chama `getUsuarioPerfil()` ou `requireAdmin()`: a guarda do layout não basta.
 3. **Zod v4** em toda Server Action e todo Route Handler, inclusive em query params.
 4. **Open Redirect:** `/auth/callback` e `/auth/confirm` só aceitam caminho relativo que comece com
    `/`, não comece com `//` e respeite o prefixo do papel (`/admin` ou `/analista`).
