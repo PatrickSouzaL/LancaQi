@@ -8,29 +8,37 @@ tags: [lancaqi, banco, rls, postgres]
 
 # Banco de dados e RLS
 
-Fonte: `lancaqi-app/supabase/migrations/20261113000000_initial_schema.sql`. É um dump do schema `public`;
-objetos em `auth`, como o trigger de novos usuários, não estão nele.
+Fonte: `lancaqi-app/supabase/migrations/`. A inicial (`20261113000000`) é um dump do schema `public`; as da Fase 2 vêm em
+seguida. Este documento descreve o resultado de **todas**. Enquanto o bloco B do
+[[03-runbooks/auth-multi-provider|runbook]] não for executado, a produção segue só com a inicial.
+
+| Ordem | Arquivo em `lancaqi-app/supabase/migrations/` | Conteúdo |
+| --- | --- | --- |
+| 1 | `20261222120000_usuarios_acesso_e_trigger.sql` | `status_acesso`, trigger de perfil, `tem_acesso()`, `definir_acesso_usuario()` |
+| 2 | `20261222120100_rls_contas_liberadas.sql` | Todas as policies refeitas |
+| 3 | `20261222120200_despesas_integridade.sql` | FK `RESTRICT` e trigger de valor e ciclo de vida |
+| 4 | `20261222120300_clientes_interno.sql` | Coluna `clientes.interno` |
 
 ## Modelo
 
 ```mermaid
 erDiagram
   AUTH_USERS ||--|| USUARIOS : "id, CASCADE"
-  USUARIOS ||--o{ DESPESAS : "usuario_id, CASCADE"
+  USUARIOS ||--o{ DESPESAS : "usuario_id, RESTRICT"
   USUARIOS |o--o{ DESPESAS : "aprovador_id, SET NULL"
   CLIENTES |o--o{ DESPESAS : "cliente_id, SET NULL"
   DESPESAS ||--o{ DESPESAS_APROVACOES : "despesa_id, CASCADE"
   USUARIOS |o--o{ DESPESAS_APROVACOES : "aprovador_id, SET NULL"
 ```
 
-> [!danger] Nunca exclua um usuário no painel do Supabase Auth
-> A exclusão percorre `auth.users` → `usuarios` → `despesas` → `despesas_aprovacoes` em `CASCADE` e apaga
-> todo o histórico financeiro da pessoa.
+> [!warning] Não exclua usuários; bloqueie
+> Com a migration 3, excluir no Supabase Auth uma conta com despesas falha. **Antes dela**, a exclusão apaga todo o
+> histórico financeiro em cascata.
 
 | Tabela | Conteúdo | Restrições relevantes |
 | --- | --- | --- |
-| `usuarios` | Perfil 1:1 com `auth.users` | `email` único e obrigatório; `is_admin` default `false`, mas aceita `NULL` |
-| `clientes` | Nome, endereço, CNPJ, telefone | Só `nome` obrigatório |
+| `usuarios` | Perfil 1:1 com `auth.users` | `email` único; `is_admin NOT NULL`; `status_acesso` em `PENDENTE`, `APROVADO`, `BLOQUEADO` |
+| `clientes` | Nome, endereço, CNPJ, telefone | Só `nome` obrigatório; `interno` default `false` |
 | `configuracoes_taxas` | Taxas de reembolso, linha única por convenção | Valores `NOT NULL` |
 | `despesas` | Lançamentos | `CHECK` de tipo (12) e status (4); motivo obrigatório só em `NEGADO` |
 | `despesas_aprovacoes` | Trilha de decisões | `acao` em `APROVADA`, `NEGADA`, `REVERTIDA` |
@@ -39,11 +47,11 @@ erDiagram
 
 | Função | Observação |
 | --- | --- |
-| `is_admin()` | `SECURITY DEFINER`, `search_path = public`; lê `usuarios` por `auth.uid()` |
-| `handle_new_user()` | `SECURITY DEFINER` **sem** `search_path` fixo; usa só `full_name`; sem `ON CONFLICT` |
-
-A migration define `handle_new_user()`, mas **não** contém o `CREATE TRIGGER` em `auth.users`. Um ambiente
-criado só com ela autentica o usuário, mas não cria o perfil, e o app devolve a pessoa para `/login`.
+| `is_admin()` | Admin não bloqueado. `SECURITY DEFINER`, `search_path` fixo, como todas |
+| `tem_acesso()` | Aprovado, ou admin não bloqueado |
+| `definir_acesso_usuario(id, status)` | Libera ou bloqueia; só admin, nunca sobre outro admin |
+| `handle_new_user()` | Trigger em `auth.users`: cria o perfil pendente e sem privilégio |
+| `despesas_garantir_integridade()` | Trigger em `despesas`: valor, autoria, imutabilidade e transições |
 
 ## Policies atuais
 
@@ -52,26 +60,23 @@ RLS habilitada nas cinco tabelas.
 | Tabela | SELECT | INSERT | UPDATE | DELETE |
 | --- | --- | --- | --- | --- |
 | `usuarios` | próprio ou admin | nenhuma | nenhuma | nenhuma |
-| `clientes` | qualquer autenticado | admin | admin | admin |
-| `configuracoes_taxas` | qualquer autenticado | nenhuma | admin | nenhuma |
-| `despesas` | dono ou admin | dono | dono em `PENDENTE` ou admin | dono em `PENDENTE` ou admin |
-| `despesas_aprovacoes` | admin ou dono da despesa | admin | nenhuma | nenhuma |
+| `clientes` | conta liberada | admin | admin | admin |
+| `configuracoes_taxas` | conta liberada | nenhuma | admin | nenhuma |
+| `despesas` | dono liberado ou admin | dono liberado, `PENDENTE` e sem decisão | dono em `PENDENTE` ou admin | dono em `PENDENTE` ou admin |
+| `despesas_aprovacoes` | admin ou dono liberado | admin, em seu próprio nome | nenhuma | nenhuma |
 
 Sem policy, a operação é negada. Por isso `is_admin` não pode ser alterado por cliente, e a trilha de
 aprovações não pode ser editada.
 
 ## Lacunas
 
-As policies foram desenhadas para usuários internos e **não bastam para cadastro público**:
+1. A exclusão de uma despesa por admin remove também a trilha de decisões.
+2. `marcarLotePago` não grava registro em `despesas_aprovacoes`.
 
-1. `clientes` e `configuracoes_taxas` são legíveis por qualquer conta autenticada.
-2. A policy de `INSERT` em `despesas` valida o dono, mas não os campos controlados pelo servidor. O
-   recálculo de valor vive só na Server Action.
-3. A exclusão de uma despesa por admin remove também a trilha de decisões.
-4. `marcarLotePago` não grava registro em `despesas_aprovacoes`.
+## Testes
 
-As correções 1 e 2 são pré-requisito da Fase 2: [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]].
-A análise de risco está em [[02-seguranca/threat-model|Threat model]].
+`supabase/tests/rls.test.mjs` aplica as migrations duas vezes em um PostgreSQL em memória (PGlite) e testa visitante,
+conta pendente, analista, admin e bloqueados. Como rodar: [[03-runbooks/ambiente-local-e-deploy|Ambiente local]].
 
 ## Convenções
 

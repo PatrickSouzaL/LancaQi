@@ -37,27 +37,29 @@ flowchart TD
   A --> DB
 ```
 
-## Autenticação hoje
+## Autenticação
 
-1. `/login` mostra um único botão, **Entrar com Microsoft** (provider `azure`).
-2. O cliente browser chama `signInWithOAuth` com `redirectTo` = `<base>/auth/callback?next=...`.
-3. `/auth/callback` troca o `code` por sessão (PKCE), lê `usuarios.is_admin` e escolhe o destino.
-4. O `next` só vale se começar com `/` e com o prefixo do papel; senão vai para o dashboard.
-5. `/` encaminha `?code=` para o callback; sem `code`, redireciona conforme papel ou para `/login`.
+1. `/login` oferece Microsoft (sob flag), Google, GitHub e e-mail com senha. `/cadastro` cria conta.
+2. OAuth volta em `/auth/callback` (PKCE); links de e-mail, em `/auth/confirm` (`verifyOtp`).
+3. O trigger `handle_new_user()` cria o perfil **pendente**. Um admin libera em `/admin/usuarios`.
+4. `destinoPosLogin()` decide a rota: sem liberação, `/aguardando-aprovacao`; liberado, a área do papel ou um `next`
+   aprovado por `destinoSeguro()`.
+5. `/` encaminha `?code=` para o callback; sem `code`, redireciona conforme sessão e papel.
 
 A base do redirect é `NEXT_PUBLIC_SITE_URL`. Sem ela, usa o host real da requisição. A URL específica
 do deploy é evitada porque o cookie ficaria em outro host.
 
-Evolução planejada: [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]].
+Decisão: [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]].
 
 ## Autorização em camadas
 
 | Camada | Onde | O que garante |
 | --- | --- | --- |
 | 1. Proxy | `lib/supabase/middleware.ts` | Sem sessão em `/admin` ou `/analista` → `/login?redirectTo=` |
-| 2. Layout | `app/(admin)/layout.tsx`, `app/(analista)/layout.tsx` | Perfil existe; área admin exige `is_admin` |
-| 3. Action e Route | `lib/data/guards.ts` e checagens locais | `getUser()` + papel antes de operar |
-| 4. Banco | Policies RLS | Barreira final por linha |
+| 2. Layout | `app/(admin)/layout.tsx`, `app/(analista)/layout.tsx` | Conta liberada; área admin exige `is_admin` |
+| 2b. DAL | `lib/data/*` | Cada leitura repete a guarda, porque layout e página renderizam em paralelo |
+| 3. Action e Route | `lib/data/guards.ts` (`exigirAcesso`, `exigirAdmin`) | `getUser()` + liberação e papel antes de operar |
+| 4. Banco | Policies RLS e trigger de integridade | Barreira final por linha, valor e transição |
 
 Um admin pode abrir `/analista/*`; um analista em `/admin/*` volta para `/analista/dashboard`.
 
@@ -69,15 +71,15 @@ recebe entrada. As transições de status filtram pelo estado de origem, o que e
 
 ## Renderização
 
-Todas as rotas são dinâmicas, porque dependem de cookies ou `searchParams`; só `/_not-found` é estática.
+As rotas que leem cookies ou `searchParams` são dinâmicas; `/cadastro` e `/esqueci-senha` não leem nenhum dos dois.
 Os exports XLSX e PDF fixam `runtime = "nodejs"`, e o `pdfkit` fica fora do bundle
 (`serverExternalPackages`).
 
 ## Limitações conhecidas
 
-- Sem testes automatizados e sem CI.
+- Testes automatizados só de banco (RLS e integridade); sem CI.
 - Agregações do dashboard somam em JavaScript, não em SQL.
-- `next.config.ts` não define cabeçalhos de segurança.
-- Lacunas de RLS: [[02-seguranca/threat-model|Threat model]].
+- A CSP não restringe scripts.
+- Riscos: [[02-seguranca/threat-model|Threat model]].
 
 Relacionados: [[01-arquitetura/mapa-de-arquivos|Mapa de arquivos]], [[01-arquitetura/banco-e-rls|Banco e RLS]].

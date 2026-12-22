@@ -10,6 +10,30 @@ tags: [lancaqi, orquestracao, log]
 
 Uma entrada por sessão, a mais recente no topo.
 
+## 2026-12-22: Fase 2, autenticação multi-provedor
+
+**Entregue:** quatro migrations e testes de RLS; login com Google, GitHub, e-mail/senha e Microsoft sob flag; cadastro,
+recuperação de senha e `/auth/confirm`; aprovação de contas em `/admin/usuarios`; `clientes.interno`; correções T1, T2, T4 a
+T6 e T8, e parte de T7.
+
+**Descobertas**
+
+- Layout e página renderizam em paralelo: `/analista/lancamento` enviava dados no HTML antes do redirect de uma conta sem
+  acesso. A guarda passou para cada leitura da DAL.
+- `HEAD` em Route Handler executa o `GET`: um verificador de links consumiria o token do e-mail. Handler próprio criado.
+
+**Decisões de execução**
+
+- `status_acesso` com três valores no lugar do booleano previsto, para separar conta nova de conta bloqueada.
+- Conta existente que não é Microsoft nem admin entra pendente na migration.
+- O banco também valida transições de status e carimba a decisão, além do valor.
+- Removido o `CLAUDE.md` legado de dentro do app; valem os da raiz.
+
+**Validação:** lint, typecheck e build sem erros. 11 testes de RLS e integridade em PostgreSQL em memória. 127 verificações
+de fluxo contra um Supabase simulado, com roteiro não versionado. `/login` e `/cadastro` conferidas em captura de tela.
+
+**Não validado:** provedores OAuth reais, envio de e-mail e migrations no banco de produção.
+
 ## 2026-12-22: Fase 1, fundação
 
 **Entregue:** `CLAUDE.md`, `AGENTS.md`, 6 agentes, 3 skills, vault `docs/`, README, `next-step.md` e

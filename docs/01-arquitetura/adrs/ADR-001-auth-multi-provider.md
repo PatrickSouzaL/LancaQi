@@ -8,11 +8,13 @@ tags: [lancaqi, adr, auth, supabase, seguranca]
 
 # ADR-001: Autenticação multi-provedor
 
-Implementação prevista para a Fase 2. **Nada deste ADR existe no código ainda**, salvo quando indicado.
+**Implementado no código em 2026-12-22 (Fase 2).** Em produção, depende das migrations e dos portais: runbook, bloco B.
 
 ## Contexto
 
-- O único login é Microsoft Entra ID, no botão fixo de `components/auth/LoginButton.tsx`. Se a empresa
+Situação que motivou a decisão, anterior à Fase 2:
+
+- O único login era Microsoft Entra ID, em um botão fixo. Se a empresa
   revogar o acesso ao tenant, ninguém entra.
 - O projeto será apresentado como portfólio e precisa aceitar pessoas de fora do tenant.
 - `handle_new_user()` supõe metadados da Microsoft, e o trigger que a chama não está versionado.
@@ -39,11 +41,13 @@ Supabase.
 
 | Rota | Tipo | Papel |
 | --- | --- | --- |
-| `/login` | existente, ampliada | Provedores + e-mail/senha; passa a exibir `?error=` |
+| `/login` | ampliada | Provedores + e-mail/senha; exibe `?error=` por código |
 | `/cadastro` | nova | Nome, e-mail, senha e confirmação |
 | `/esqueci-senha` | nova | Solicita o link de recuperação |
 | `/redefinir-senha` | nova | Define a nova senha; exige sessão de recuperação |
-| `/auth/callback` | existente, endurecida | PKCE dos provedores OAuth |
+| `/aguardando-aprovacao` | nova | Conta pendente ou bloqueada; não lê nada além do próprio perfil |
+| `/admin/usuarios` | nova | Admin libera ou bloqueia contas |
+| `/auth/callback` | endurecida | PKCE dos provedores OAuth |
 | `/auth/confirm` | nova, Route Handler | `verifyOtp` com `token_hash` e `type` |
 
 Server Actions novas em `app/actions/auth-actions.ts`: `entrarComSenha`, `cadastrar`, `solicitarRecuperacao` e
@@ -54,91 +58,52 @@ Server Actions novas em `app/actions/auth-actions.ts`: `entrarComSenha`, `cadast
 - **Senha:** mínimo de 12 caracteres, com maiúscula, minúscula, número e símbolo. Igual no Zod e no Supabase.
 - **Confirmação de e-mail obrigatória.** Sem ela, não há sessão.
 - **Mensagens genéricas:** conta existente, inexistente e não confirmada recebem a mesma resposta.
-- **Redirect:** função única `destinoSeguro()` para callback e confirm. Exige `/` inicial, rejeita `//` e `\`, e
-  compara o segmento exato do papel (`/admin` ou `/admin/...`). Hoje o callback usa só `startsWith`.
-- **`/auth/confirm`:** aceita `signup`, `email` e `recovery`. `recovery` vai sempre para `/redefinir-senha`.
+- **Redirect:** `destinoSeguro()`, em `lib/auth/destino.ts`. Exige `/` inicial, rejeita `//` e `\`, e
+  compara o segmento exato do papel (`/admin` ou `/admin/...`). O confirm não aceita destino da URL.
+- **Redefinição de senha:** exige sessão aberta por link de recuperação, marcada em cookie `httpOnly` de 15 minutos.
+  Ao salvar, encerra as outras sessões.
+- **`/auth/confirm`:** responde `HEAD` sem consumir o token; aceita `signup`, `email` e `recovery`. `recovery` vai sempre para `/redefinir-senha`.
 - **Scanner de e-mail:** serviços como o Safe Links podem abrir o link e consumir o token antes da pessoa. A
   tela de erro orienta a entrar ou pedir outro link. Se ocorrer na prática, trocar por página com botão e `POST`.
 
-### 4. Migration de `handle_new_user()`
+### 4. Migrations
 
-```sql
-UPDATE public.usuarios SET is_admin = false WHERE is_admin IS NULL;
-ALTER TABLE public.usuarios
-  ALTER COLUMN is_admin SET DEFAULT false,
-  ALTER COLUMN is_admin SET NOT NULL;
+| Ordem | Arquivo em `lancaqi-app/supabase/migrations/` | Conteúdo |
+| --- | --- | --- |
+| 1 | `20261222120000_usuarios_acesso_e_trigger.sql` | `status_acesso`, trigger de perfil, `tem_acesso()`, `definir_acesso_usuario()` |
+| 2 | `20261222120100_rls_contas_liberadas.sql` | Todas as policies refeitas |
+| 3 | `20261222120200_despesas_integridade.sql` | FK `RESTRICT` e trigger de valor e ciclo de vida |
+| 4 | `20261222120300_clientes_interno.sql` | Coluna `clientes.interno` |
 
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-BEGIN
-  INSERT INTO public.usuarios (id, email, nome, is_admin)
-  VALUES (
-    NEW.id,
-    NEW.email,
-    left(COALESCE(
-      NULLIF(btrim(NEW.raw_user_meta_data ->> 'full_name'), ''),
-      NULLIF(btrim(NEW.raw_user_meta_data ->> 'name'), ''),
-      NULLIF(btrim(NEW.raw_user_meta_data ->> 'user_name'), ''),
-      split_part(NEW.email, '@', 1)
-    ), 120),
-    false -- nunca derivado de metadados
-  )
-  ON CONFLICT (id) DO NOTHING;
-  RETURN NEW;
-END;
-$$;
+Todas são idempotentes. Escolhas que merecem registro:
 
-REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
-
-DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
-CREATE TRIGGER on_auth_user_created
-  AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
-```
-
-Pontos de atenção:
-
-- **Trigger com outro nome em produção:** dois triggers rodariam. O `ON CONFLICT (id)` torna isso inofensivo,
-  mas convém listar os existentes antes (consulta no runbook).
-- **`usuarios_email_key`:** `ON CONFLICT (id)` não cobre e-mail repetido. O conflito aborta o cadastro inteiro,
-  o que é seguro, mas pode ocorrer se um e-mail antigo ficou parado em `usuarios`, já que nada o sincroniza.
-- **Contas sem perfil:** a mesma migration insere as linhas ausentes a partir de `auth.users`.
+- **Nome:** `COALESCE` de `full_name`, `name`, `user_name` e prefixo do e-mail. Papel e status são literais.
+- **Trigger existente:** a migration só cria `on_auth_user_created` se nenhum outro trigger já chamar a função.
+- **Contas existentes:** admins e contas Microsoft entram aprovadas, porque era o único login do app. As demais ficam
+  pendentes, já que podem ter sido criadas direto pela API.
+- **`usuarios_email_key`:** `ON CONFLICT (id)` não cobre e-mail repetido; o cadastro falha, o que é seguro.
 
 ### 5. RLS pronta para cadastro público
 
-Complemento necessário: a chave anônima é pública, e qualquer conta autenticada acessa a API do Supabase
-direto. Abrir o cadastro com as policies atuais exporia dados de clientes a qualquer pessoa.
+A chave anônima é pública e qualquer conta autenticada acessa a API do Supabase direto. Por isso:
 
-- **Liberação de acesso:** coluna `usuarios.acesso_liberado boolean NOT NULL DEFAULT false`, com `true` para quem
-  já existe. A função `tem_acesso()` entra nas policies de `clientes`, `configuracoes_taxas` e `despesas`.
-- **Quem não foi liberado** vê uma tela de "aguardando liberação", sem dados.
-- **Liberação** por função `SECURITY DEFINER` que exige `is_admin()` e altera só essa coluna.
-- **`INSERT` em `despesas`** passa a exigir `status = 'PENDENTE'` e campos de decisão nulos.
-- **Trigger de cálculo** em `despesas` recalcula `valor_calculado` no banco quando tipo, KM ou valor mudam.
+- **`usuarios.status_acesso`:** `PENDENTE` (padrão), `APROVADO` ou `BLOQUEADO`. Um booleano não separaria conta nova
+  de conta cortada.
+- **`tem_acesso()`** entra nas policies de `clientes`, `configuracoes_taxas`, `despesas` e `despesas_aprovacoes`.
+- **Liberação** por `definir_acesso_usuario()`, `SECURITY DEFINER`: exige `is_admin()`, recusa contas de admin e altera
+  só as colunas de acesso.
+- **Policies refeitas do zero**, com qualquer nome: policies permissivas se somam, e uma antiga anularia as novas.
+- **Despesa** nasce `PENDENTE`, sem decisão. O banco recalcula o valor, valida as transições de status e carimba quem
+  decidiu. Escrita sem usuário autenticado (SQL administrativo) não passa pelo trigger.
+- **`despesas.usuario_id`** usa `ON DELETE RESTRICT`: a conta com despesas não pode ser excluída.
 
-Alternativa considerada: projeto Supabase separado, só com dados fictícios, para a demonstração pública. É mais
-isolado, mas exige manter dois ambientes. As duas opções podem coexistir.
+Alternativa considerada: projeto Supabase separado, só com dados fictícios, para a demonstração pública. As duas
+opções podem coexistir.
 
 ### 6. Remoção dos hardcodes corporativos
 
-A lista `CLIENTES_INTERNOS` vira a coluna `clientes.interno boolean NOT NULL DEFAULT false`, editável em
-`/admin/clientes`.
-
-| Arquivo | Mudança |
-| --- | --- |
-| `lib/clientes-fechamento.ts` | Remove a lista e `isClienteInterno`; mantém `SEM_CLIENTE_ID` |
-| `lib/data/dashboard.ts` | Lê `interno` do cadastro em vez do nome |
-| `lib/data/clientes.ts`, `lib/types.ts` | Campo `interno` |
-| `app/actions/clientes-actions.ts`, `components/admin/ClienteFormSheet.tsx` | Campo no Zod e no formulário |
-| `components/admin/ResumoClientesCard.tsx` | Rótulo "Ocultar clientes internos", sem nomes |
-| `app/(admin)/admin/fechamento/export/clientes/route.ts` | Comentário sem nomes |
-
-A migration não pode citar os nomes, porque o repositório é público. Após aplicá-la, um admin marca os clientes
-internos na tela. Até lá, eles aparecem no resumo e nos exports.
+A lista fixa no código virou a coluna `clientes.interno`, editável em `/admin/clientes`. Após a migration, um admin marca
+os clientes internos na tela; até lá, eles aparecem no resumo e nos exports.
 
 ## Alternativas
 

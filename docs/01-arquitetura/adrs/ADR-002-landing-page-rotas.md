@@ -24,7 +24,8 @@ sessão e papel. Quem chega sem conta vê apenas a tela de login, sem saber o qu
 | --- | --- |
 | `?code=` presente | Redireciona para `/auth/callback`, preservando `next` |
 | Visitante | Landing com **Entrar** (`/login`) e **Criar conta** (`/cadastro`) |
-| Autenticado | Landing com **Acessar Painel** (`rotaInicialPorPapel`), sem redirect forçado |
+| Autenticado e liberado | Landing com **Acessar Painel** (`rotaInicialPorPapel`), sem redirect forçado |
+| Autenticado sem liberação | Landing com **Ver status da conta** (`/aguardando-aprovacao`) |
 
 ### Fallback OAuth obrigatório
 
@@ -33,15 +34,9 @@ allowlist, o Supabase devolve o usuário à Site URL com o `code`; sem o fallbac
 
 ### Sessão opcional
 
-`getUsuarioPerfil()` redireciona para `/login` quando não há sessão, então **não pode** ser usada na landing.
-Criar em `lib/data/auth.ts`:
-
-```ts
-/** Perfil do usuário ou `null`. Não redireciona: uso em páginas públicas. */
-export const getUsuarioOpcional: () => Promise<Usuario | null>;
-```
-
-Sessão válida sem linha em `usuarios` é tratada como visitante. A função usa `getUser()`, nunca `getSession()`.
+`getUsuarioPerfil()` redireciona quando não há sessão ou liberação, então **não pode** ser usada na landing. Use
+`getSessao()`, de `lib/data/auth.ts`, criada na Fase 2: devolve `anonimo`, `sem_perfil` ou `ok` com o perfil, sem
+redirecionar, e valida com `getUser()`. `sem_perfil` é tratado como visitante.
 
 ### Proteção intacta
 

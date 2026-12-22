@@ -18,37 +18,37 @@ tags: [lancaqi, seguranca, threat-model, rls, auth]
 
 ## Resumo
 
-| ID | Ameaça | Situação | Fase |
-| --- | --- | --- | --- |
-| T1 | Open Redirect | Parcial | 2 |
-| T2 | Escalação para admin | Mitigado; reforço previsto | 2 |
-| T3 | Pre-account takeover | A tratar ao abrir provedores | 2 |
-| T4 | Enumeração de contas | Não se aplica hoje; previsto | 2 |
-| T5 | Exposição de dados internos | **Aberto** | 2 |
-| T6 | Bypass de regra via RLS | **Aberto** | 2 |
-| T7 | Perda de histórico por exclusão | **Aberto** | operação |
-| T8 | Injeção de fórmula em CSV | **Aberto** | backlog |
+**Corrigido no código** significa implementado e testado localmente. Só protege a produção depois de aplicar as
+migrations e publicar: [[03-runbooks/auth-multi-provider|runbook]], bloco B.
+
+| ID | Ameaça | Situação |
+| --- | --- | --- |
+| T1 | Open Redirect | Corrigido no código; allowlist no Supabase é HITL |
+| T2 | Escalação para admin | Corrigido no código |
+| T3 | Pre-account takeover | Depende de *Confirm email* e do Entra ID (HITL) |
+| T4 | Enumeração de contas | Corrigido no código |
+| T5 | Exposição de dados internos | Corrigido no código |
+| T6 | Bypass de regra via RLS | Corrigido no código |
+| T7 | Perda de histórico por exclusão | Parcial: conta coberta; exclusão de despesa por admin apaga a trilha |
+| T8 | Injeção de fórmula em CSV | Corrigido no código |
 
 ## T1: Open Redirect (CWE-601)
 
 **Vetor:** `next` ou `redirectTo` manipulado para levar a pessoa a outro site após o login.
 
-**Hoje:** o callback exige `/` inicial e prefixo do papel, e concatena com a base canônica, o que mantém o
-destino no mesmo host. Pontos fracos: `startsWith("/admin")` aceita prefixos parecidos, e sem
-`NEXT_PUBLIC_SITE_URL` a base vem de `x-forwarded-host`.
+**Controle:** `destinoSeguro()` em `lib/auth/destino.ts`, usada no callback e no login por senha, rejeita `//`, `\` e URL
+absoluta e compara o segmento exato do papel. `/auth/confirm` não aceita destino da URL.
 
-**Correção:** `destinoSeguro()` compartilhada (rejeita `//` e `\`, compara o segmento exato);
-`NEXT_PUBLIC_SITE_URL` obrigatória em produção; allowlist exata no Supabase.
+**Resta:** definir `NEXT_PUBLIC_SITE_URL` em produção (sem ela, a base vem de `x-forwarded-host`) e manter allowlist exata
+no Supabase.
 
 ## T2: Escalação de privilégio (CWE-269)
 
 **Vetor:** definir `is_admin` no cadastro, nos metadados ou por update direto.
 
-**Hoje:** não há policy de `INSERT` ou `UPDATE` em `usuarios`, e o trigger não lê papel de metadados. Layout,
-`exigirAdmin()` e `is_admin()` conferem no servidor.
-
-**Reforço:** gravar `false` literal, `NOT NULL` na coluna, `search_path` fixo em `handle_new_user()`, e nenhuma
-policy genérica de `UPDATE` em `usuarios`. Promoção só por SQL administrativo.
+**Controle:** nenhuma policy de escrita em `usuarios`; trigger grava `false` e `PENDENTE` literais; `is_admin` é
+`NOT NULL`; `search_path` fixo. A liberação passa por `definir_acesso_usuario()`, que não toca em `is_admin`. Promoção só
+por SQL administrativo.
 
 ## T3: Pre-account takeover e vínculo de contas
 
@@ -60,13 +60,16 @@ provedor informa e-mail não verificado e assume a conta de outra pessoa.
 - Confirmação de e-mail obrigatória. Ao vincular, o Supabase remove identidades não confirmadas.
 - No Entra ID, app *single-tenant* e claim opcional `xms_edov`.
 - Vínculo manual só com a pessoa autenticada.
+- Se *Confirm email* estiver desligado, a action de cadastro descarta a sessão e registra o erro no log. É um alarme, não
+  uma proteção: a API pública continuaria aceitando o cadastro.
 
 ## T4: Enumeração de contas (CWE-204)
 
 **Vetor:** comparar respostas de login, cadastro e recuperação para descobrir quem tem conta.
 
-**Correção:** mensagem e status idênticos nos três fluxos; erro do Supabase só no log do servidor; rate limits
-ajustados. Hoje não existe formulário de e-mail e senha no app.
+**Controle:** login, cadastro e recuperação devolvem o mesmo texto para e-mail existente e inexistente; o motivo vai só para
+o log, sem e-mail. Rede indisponível, limite de tentativas e cadastro fechado são informados, pois independem da conta.
+O limite de envio de e-mail não é informado: ele é por endereço e revelaria a existência da conta.
 
 ## T5: Exposição de dados internos
 
@@ -74,51 +77,56 @@ ajustados. Hoje não existe formulário de e-mail e senha no app.
 
 | Origem | Situação | Correção |
 | --- | --- | --- |
-| Leitura de `clientes` e taxas por qualquer conta autenticada | Aberto | `acesso_liberado` + `tem_acesso()` |
-| Nome corporativo em código e comentários | Aberto | Coluna `clientes.interno` |
-| `supabase/.temp/` versionado (identificadores do projeto, sem senha) | Aberto | Remover do índice e ignorar |
-| E-mail pessoal em log de acesso negado (`requireAdmin`) | Aberto | Registrar só o ID |
+| Leitura de `clientes` e taxas por qualquer conta autenticada | Corrigido | `status_acesso` + `tem_acesso()` |
+| Página enviava dados antes do redirect do layout | Corrigido | Guarda em cada leitura de `lib/data/*` |
+| Nome corporativo em código e comentários | Corrigido | Coluna `clientes.interno` |
+| `supabase/.temp/` versionado (identificadores, sem senha) | Corrigido | Fora do índice e ignorado |
+| E-mail pessoal em log de acesso negado | Corrigido | Só o ID |
 | Prints e dados reais na landing | Preventivo | Somente dados fictícios |
 
 O histórico do Git preserva o que já foi publicado. Identificador de projeto não é segredo, mas não há motivo
 para divulgá-lo.
 
 > [!warning] Condição para abrir cadastros
-> Manter **Allow new users to sign up** desligado no Supabase até a RLS da Fase 2 estar em produção. Esconder a
+> Manter **Allow new users to sign up** desligado no Supabase até as migrations da Fase 2 estarem em produção. Esconder a
 > tela de cadastro não basta: o endpoint de cadastro do Supabase é público.
 
 ## T6: Bypass de regra de negócio via RLS (CWE-863)
 
 **Vetor:** gravar direto na API, sem a Server Action.
 
-**Hoje:** a policy confere o dono da linha, mas não os campos que só o servidor deveria definir em `despesas`
-(status inicial, dados da decisão, valor calculado). O fluxo de aprovação e o recálculo dependem do app.
+**Controle:** `WITH CHECK` fixa `PENDENTE` e campos de decisão nulos; o trigger `despesas_integridade` recalcula o valor,
+trava dono e conteúdo já decidido, valida as transições e carimba autor e horário da decisão. A trilha só aceita registro
+assinado pelo próprio admin. Vale também para admin.
 
-**Correção:** `WITH CHECK` que fixa estado inicial e campos de decisão, e trigger que recalcula o valor no banco.
-Detalhes no [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]], seção 5.
+**Atenção:** a regra de valor existe em `lib/calculo.ts` e no trigger. Mudou em um, mude no outro.
 
 ## T7: Perda de histórico
 
-**Vetor:** excluir um usuário no Supabase Auth apaga despesas e aprovações em cascata.
+**Vetor:** excluir um usuário no Supabase Auth apagava despesas e aprovações em cascata.
 
-**Correção:** nunca excluir; bloquear o acesso. Avaliar `ON DELETE RESTRICT` em `despesas.usuario_id`.
+**Controle:** `ON DELETE RESTRICT` em `despesas.usuario_id`. Para cortar o acesso, bloqueie em `/admin/usuarios`.
+
+**Aberto:** quando um admin exclui uma despesa, a trilha de decisões dela também é removida.
 
 ## T8: Injeção de fórmula em CSV (CWE-1236)
 
 **Vetor:** origem ou destino iniciado por `=`, `+`, `-` ou `@` é interpretado como fórmula ao abrir o CSV.
 
-**Correção:** prefixar esses valores com apóstrofo em `escaparCampoCsv()`.
+**Controle:** `escaparCampoCsv()` prefixa esses valores com apóstrofo.
 
 ## Controles já ativos
 
 - Zod nas Server Actions que recebem entrada; valor financeiro refeito no servidor.
 - Transições de status condicionadas ao estado de origem.
 - RLS habilitada em todas as tabelas; trilha de aprovação sem `UPDATE` nem `DELETE` direto.
+- Conta bloqueada perde o acesso na requisição seguinte, mesmo com sessão aberta.
+- CSP parcial (`frame-ancestors`, `base-uri`, `object-src`, `form-action`), `nosniff`, `Referrer-Policy` e
+  `Permissions-Policy`.
 - Exports verificam admin e respondem com `Cache-Control: no-store`.
 - `.gitignore` cobre `.env*`, chaves, planilhas e dumps.
 
 ## Melhorias gerais
 
-- Validar com Zod os query params `cliente`, `de` e `ate` da auditoria e do seu export.
-- Cabeçalhos de segurança em `next.config.ts`: CSP, `frame-ancestors`, `Referrer-Policy`.
-- Testes de RLS por papel e varredura de segredos em CI.
+- CSP com `script-src` e nonce.
+- CI com lint, typecheck, build, testes de RLS e varredura de segredos.

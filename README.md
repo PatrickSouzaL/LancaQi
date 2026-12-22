@@ -23,8 +23,9 @@ valor pelas taxas vigentes, o administrador aprova ou nega com motivo, e a quinz
 flowchart LR
   V(["Visitante"]) --> L["Landing<br/><i>Fase 3</i>"]
   L --> A{"Autenticação"}
-  A -->|"Microsoft"| P{"Papel"}
-  A -.->|"Google, GitHub, e-mail<br/><i>Fase 2</i>"| P
+  A -->|"Microsoft, Google,<br/>GitHub ou e-mail"| W{"Liberada<br/>pelo admin?"}
+  W -->|"Não"| X["Aguardando<br/>aprovação"]
+  W -->|"Sim"| P{"Papel"}
   P -->|"Analista"| N["Lança despesas<br/>e acompanha status"]
   P -->|"Admin"| Q["Fila de aprovação"]
   N --> Q
@@ -35,11 +36,16 @@ flowchart LR
   U --> C["CSV"]
 ```
 
-Linhas tracejadas e itens marcados com fase ainda não estão disponíveis.
+Itens marcados com fase ainda não estão disponíveis.
 
 ## Funcionalidades
 
 ### Disponíveis hoje
+
+**Acesso**
+- Login com Google, GitHub, e-mail e senha, e Microsoft sob feature flag
+- Cadastro com confirmação de e-mail e recuperação de senha
+- Conta nova fica pendente até um administrador liberar
 
 **Analista**
 - Lançamento de 12 tipos de despesa, com prévia do valor em tempo real
@@ -52,13 +58,13 @@ Linhas tracejadas e itens marcados com fase ainda não estão disponíveis.
 - Auditoria com filtros por analista, cliente, tipo e período
 - Fechamento quinzenal com resumo por analista e por cliente e pagamento em lote
 - Exports em CSV, XLSX (uma aba por analista ou cliente) e PDF
+- Liberação e bloqueio de contas
 - Cadastro de clientes e configuração de taxas
 
 ### Planejadas
 
 | Fase | Entrega |
 | --- | --- |
-| **2** | Login com Google, GitHub e e-mail/senha, cadastro, recuperação de senha e Microsoft sob feature flag |
 | **3** | Landing page pública com animações de scroll discretas |
 
 ## Como o valor é calculado
@@ -69,14 +75,16 @@ Linhas tracejadas e itens marcados com fase ainda não estão disponíveis.
 | Moto e Carro | Quilometragem × taxa do veículo |
 | Demais despesas | Valor declarado, com descrição obrigatória |
 
-O navegador mostra só uma prévia. O valor gravado pelo app é refeito no servidor, com as taxas do banco.
+O navegador mostra só uma prévia. O valor gravado é refeito no servidor e conferido por um trigger no PostgreSQL.
 
 ## Engenharia e segurança
 
 - **Server-first:** leitura em Server Components, escrita em Server Actions validadas com Zod v4.
 - **Sessão centralizada:** `proxy.ts` renova a sessão do Supabase e protege as áreas restritas.
-- **Autorização em camadas:** proxy, layout server-side, guarda em cada operação administrativa e RLS no
-  PostgreSQL.
+- **Autorização em camadas:** proxy, layout, guarda em cada leitura e operação, e RLS no PostgreSQL.
+- **Banco que se defende sozinho:** policies e triggers impedem valor, status ou autoria forjados mesmo em chamada direta
+  à API, com [testes por papel](lancaqi-app/supabase/tests/rls.test.mjs).
+- **Autenticação sem vazamento:** respostas iguais para conta existente ou não, redirects só para rotas internas.
 - **Transições de estado seguras:** cada mudança confere o status de origem, o que evita decisão duplicada.
 - **Trilha de decisões:** aprovação, negação e reversão registram autor e data.
 - **Riscos documentados:** o [threat model](docs/02-seguranca/threat-model.md) separa o que está mitigado do que
@@ -106,7 +114,7 @@ cp .env.example .env.local   # ajuste conforme a tabela abaixo
 npm run dev
 ```
 
-O banco precisa do schema, do trigger de perfil e de uma linha de taxas. O passo a passo está em
+O banco precisa das migrations, de uma linha de taxas e do primeiro admin. O passo a passo está em
 [Ambiente local e deploy](docs/03-runbooks/ambiente-local-e-deploy.md).
 
 ### Variáveis de ambiente
@@ -116,7 +124,7 @@ O banco precisa do schema, do trigger de perfil e de uma linha de taxas. O passo
 | `NEXT_PUBLIC_SUPABASE_URL` | Sim | URL do projeto Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sim | Chave anônima; pública e limitada pela RLS |
 | `NEXT_PUBLIC_SITE_URL` | Em produção | URL canônica, base dos redirects de autenticação |
-| `NEXT_PUBLIC_AUTH_AZURE_ENABLED` | Na Fase 2 | `true` mostra o login Microsoft; ainda sem efeito no código atual |
+| `NEXT_PUBLIC_AUTH_AZURE_ENABLED` | Não | `true` mostra o login Microsoft |
 
 Credenciais dos provedores OAuth ficam no painel do Supabase, não no app.
 
@@ -140,7 +148,7 @@ Credenciais dos provedores OAuth ficam no painel do Supabase, não no app.
     ├── app/                Rotas, Server Actions e Route Handlers
     ├── components/         UI base e componentes de domínio
     ├── lib/                Acesso a dados, regras e geração de relatórios
-    ├── supabase/           Migrations
+    ├── supabase/           Migrations e testes de RLS
     └── proxy.ts            Sessão e proteção de rotas
 ```
 

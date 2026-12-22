@@ -1,94 +1,77 @@
 # Próximo passo
 
-## Fase 1: concluída
+## Fase 2: concluída no código
 
-Governança de IA (`CLAUDE.md`, `AGENTS.md`, 6 agentes, 3 skills), vault `docs/`, README e runbooks. Nenhum código
-funcional mudou.
+Login com Google, GitHub, e-mail/senha e Microsoft sob flag, aprovação de contas pelo admin, RLS para cadastro público e
+integridade de despesas no banco. Nada foi publicado: sem `git push` e sem migration em produção.
 
 ## HITL-001: portais externos
 
 Siga [`docs/03-runbooks/auth-multi-provider.md`](docs/03-runbooks/auth-multi-provider.md):
 
-- **Bloco A, agora:** fechar novos cadastros, criar credenciais Google e GitHub, URLs, SMTP, templates e Vercel.
-- **Bloco B, depois da Fase 2:** aplicar migrations, publicar, ativar os provedores e abrir cadastros.
+- **Bloco A:** fechar novos cadastros, credenciais Google e GitHub, URLs, SMTP, templates e variáveis na Vercel.
+- **Bloco B:** backup e quatro migrations, **depois** publicar o código, testar, ativar provedores e abrir cadastros.
 
-A Fase 2 pode começar já. Só o bloco B precisa esperar por ela.
+> Publicar o código antes das migrations impede o login de todos.
 
-## Prompt da Fase 2
+A Fase 3 pode começar sem esperar o HITL.
+
+## Prompt da Fase 3
 
 ```text
-[MODO IMPLEMENTAÇÃO: FASE 2, AUTENTICAÇÃO MULTI-PROVEDOR]
+[MODO IMPLEMENTAÇÃO: FASE 3, LANDING PAGE EM /]
 
-Você é o executor principal do repositório LançaQi. Execute a Fase 2 de ponta a ponta com autonomia local total,
-conforme AGENTS.md. HITL só para portal externo, migration em produção ou custo real.
+Você é o executor principal do repositório LançaQi. Execute a Fase 3 de ponta a ponta com autonomia local total, conforme
+AGENTS.md. HITL só para portal externo, migration em produção ou custo real.
 
 CONTEXTO MÍNIMO
 1. AGENTS.md, último bloco de docs/00-orquestracao/STATE.md e HITL abertos.
-2. docs/01-arquitetura/adrs/ADR-001-auth-multi-provider.md (decisão a implementar).
-3. docs/02-seguranca/threat-model.md, itens T1 a T6.
-4. .claude/skills/nextjs-supabase-auth/SKILL.md.
+2. docs/01-arquitetura/adrs/ADR-002-landing-page-rotas.md (decisão a implementar).
+3. .claude/skills/ui-motion-landing/SKILL.md e .claude/agents/ui-ux-motion.md.
+4. lancaqi-app/app/page.tsx, app/layout.tsx, app/globals.css, lib/data/auth.ts, lib/auth/destino.ts e
+   components/auth/AuthShell.tsx.
 5. Next 16 mudou convenções: consulte lancaqi-app/node_modules/next/dist/docs/ na dúvida.
 
 REGRAS
-- Fidelidade ao código real: leia antes de editar e preserve os padrões existentes.
-- Nunca leia nem imprima .env*. Nenhum nome de empresa, cliente ou URL interna em código, migration ou docs.
-- O login Microsoft não pode quebrar em nenhum momento.
-- Migrations são arquivos novos em lancaqi-app/supabase/migrations/. Não edite a inicial nem aplique em produção.
+- Continue na branch atual. Commits locais atômicos, sem git push.
+- Nunca leia nem imprima valores de .env*. Nenhum nome de empresa, cliente, URL interna ou dado real.
+- Não altere proxy.ts, ROTAS_PROTEGIDAS, guardas, actions de autenticação nem migrations.
+- Sem dependência nova: Tailwind v4, tw-animate-css, shadcn/ui e Lucide bastam.
+- Só anuncie funcionalidades que existem no código.
 
-ENTREGA 1: MIGRATIONS (idempotentes, em arquivos separados)
-a) handle_new_user() com SET search_path = public, COALESCE (full_name, name, user_name, prefixo do e-mail),
-   is_admin = false literal e ON CONFLICT (id) DO NOTHING; CREATE TRIGGER on_auth_user_created;
-   is_admin NOT NULL; REVOKE EXECUTE; inserção dos perfis ausentes.
-b) usuarios.acesso_liberado (default false; true para quem já existe), função tem_acesso(), policies de clientes,
-   configuracoes_taxas e despesas revistas, e função de liberação restrita a admin.
-c) INSERT em despesas exigindo status PENDENTE e campos de decisão nulos; trigger que recalcula valor_calculado
-   quando tipo, quantidade_km, valor_declarado ou valor_calculado mudam, com a mesma regra de lib/calculo.ts.
-d) clientes.interno boolean NOT NULL DEFAULT false, sem citar nomes.
+ENTREGA 1: ROTA /
+- Primeira instrução: ?code= vai para /auth/callback, preservando next, como hoje.
+- Sessão com getSessao(), que não redireciona. Nunca getUsuarioPerfil() nem getSession() aqui.
+- CTAs: visitante ou sessão sem perfil vê Entrar (/login) e Criar conta (/cadastro); conta liberada vê Acessar Painel
+  (rotaInicialPorPapel); conta pendente ou bloqueada vê Ver status da conta (/aguardando-aprovacao).
+- Sem redirect forçado de quem está autenticado.
 
-ENTREGA 2: AUTENTICAÇÃO
-- /login: Microsoft (se NEXT_PUBLIC_AUTH_AZURE_ENABLED === "true"), Google, GitHub e e-mail/senha; exibir ?error=
-  com texto genérico; preservar redirectTo.
-- /cadastro: nome, e-mail, senha e confirmação. Resposta única para e-mail novo ou existente.
-- /esqueci-senha e /redefinir-senha (esta exige sessão de recuperação).
-- Route Handler /auth/confirm: Zod em token_hash e type (signup, email, recovery), verifyOtp, recovery sempre para
-  /redefinir-senha, erro genérico com orientação para pedir novo link.
-- destinoSeguro() compartilhada por /auth/callback e /auth/confirm: rejeita "//", "\" e URL absoluta, compara o
-  segmento exato do papel.
-- Server Actions entrarComSenha, cadastrar, solicitarRecuperacao e redefinirSenha, todas com Zod. Senha: mínimo de 12,
-  com maiúscula, minúscula, número e símbolo.
-- Tela "aguardando liberação" para acesso_liberado = false e aviso para sessão sem perfil, sem loop com /login.
-- Liberação de contas pelo admin, em tela simples dentro da área administrativa.
+ENTREGA 2: SEÇÕES (Server Components em components/landing/)
+- Cabeçalho com marca e CTA; hero; como funciona (lançar, aprovar, fechar); recursos do analista e do admin; segurança;
+  chamada final e rodapé.
+- Demonstração visual do produto feita em HTML e CSS, com dados fictícios. Sem capturas de dados reais.
+- Textos curtos em português, sem métricas, clientes ou depoimentos inventados.
 
-ENTREGA 3: DESACOPLAMENTO CORPORATIVO
-- Remover CLIENTES_INTERNOS e isClienteInterno; usar clientes.interno na DAL, nos tipos, no formulário de clientes,
-  no resumo e nos exports. Trocar rótulos e comentários que citam nomes.
+ENTREGA 3: MOTION
+- Uma client island, components/landing/Reveal.tsx: IntersectionObserver, opacity e transform, uma vez por bloco.
+- prefers-reduced-motion desliga o efeito; sem JavaScript, todo o conteúdo aparece.
+- O título do hero não anima.
 
-ENTREGA 4: HIGIENE
-- .env.example com as quatro variáveis reais e sem AZURE_AD_*.
-- git rm --cached de lancaqi-app/supabase/.temp e regra no .gitignore.
-- requireAdmin sem e-mail no log.
+ENTREGA 4: METADATA
+- Revisar title e description de app/layout.tsx, que ainda falam em sistema interno; Open Graph e imagem de
+  compartilhamento gerada no projeto; metadataBase a partir de NEXT_PUBLIC_SITE_URL, com fallback local.
+- robots: indexar só as páginas públicas.
 
 VALIDAÇÃO
-- lint, tsc --noEmit e build.
-- destinoSeguro() exercitada com //host, /\host, https://host, /administrador e caminhos válidos de cada papel.
-- Se houver Docker, subir o Supabase local e testar as policies como visitante, conta não liberada, analista e admin.
-  Se não houver, declarar que a RLS não foi testada em banco.
-- Conferir no navegador /login, /cadastro, /esqueci-senha e /redefinir-senha.
-- Varredura de segredos, caminhos locais e nomes corporativos.
+- lint, tsc --noEmit e build, corrigindo até passar.
+- Servidor local contra um Supabase simulado: os quatro estados de sessão mostram o CTA certo; /?code=x&next=/admin/dashboard
+  chega ao callback com os dois parâmetros; /admin/dashboard sem sessão vai para /login; nenhum loop.
+- Capturas em 375, 768 e 1280 px, com movimento reduzido e sem JavaScript. Contraste AA, um único h1, foco visível.
+- Varredura de segredos, caminhos locais e nomes corporativos no diff.
 
 FECHAMENTO
-- Atualizar ADR-001 (status), threat model, banco-e-rls, mapa-de-arquivos, visao-geral, ambiente, README, BACKLOG,
-  STATE e SESSION-LOG. Ajustar o bloco B do HITL-001 com os nomes das migrations.
-- Reescrever next-step.md com o prompt da Fase 3.
-- Commits locais atômicos em branch própria. Sem git push.
-- Responder com arquivos alterados, resultado real das validações, pendências e bloco B do HITL-001.
+- Atualizar ADR-002 (status), visao-geral, mapa-de-arquivos, README (fluxo e funcionalidades), BACKLOG, STATE,
+  SESSION-LOG e a skill ui-motion-landing, se o padrão mudar.
+- Reescrever next-step.md com o próximo passo.
+- Responder só com resumo do que foi implementado, commits e passos que restaram em portais externos.
 ```
-
-## Previsão da Fase 3: landing page
-
-Decisão em [`ADR-002`](docs/01-arquitetura/adrs/ADR-002-landing-page-rotas.md):
-
-- `/` pública, com o encaminhamento de `?code=` para `/auth/callback` como primeira instrução.
-- Visitante vê **Entrar** e **Criar conta**; autenticado vê **Acessar Painel**, sem redirect forçado.
-- Animações de scroll com `opacity` e `transform`, uma client island e respeito a `prefers-reduced-motion`.
-- Proteção de `/admin/*` e `/analista/*` inalterada.

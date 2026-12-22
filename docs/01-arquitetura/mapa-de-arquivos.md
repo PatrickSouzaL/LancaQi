@@ -18,18 +18,29 @@ Caminhos relativos a `lancaqi-app/`. Use para abrir só o arquivo necessário.
 | `lib/supabase/middleware.ts` | `updateSession`: renova cookies, protege `/admin` e `/analista` |
 | `lib/supabase/server.ts` | Cliente para Server Components, actions e routes |
 | `lib/supabase/client.ts` | Cliente do navegador |
-| `lib/url.ts` | `getCanonicalBaseURL()` a partir de `NEXT_PUBLIC_SITE_URL` |
+| `lib/url.ts` | `getCanonicalBaseURL()` e `resolverBaseURL()` |
 | `lib/navegacao.ts` | Menus e `rotaInicialPorPapel()` |
+
+## Autenticação (`lib/auth/`, `components/auth/`)
+
+| Arquivo | Papel |
+| --- | --- |
+| `lib/auth/destino.ts` | `temAcesso`, `destinoSeguro`, `destinoPosLogin` |
+| `lib/auth/schemas.ts` | Zod dos formulários e do link de e-mail; política de senha |
+| `lib/auth/mensagens.ts` | Códigos de erro de `/login?error=` |
+| `lib/auth/perfil.ts` | Papel e status logo após autenticar |
+| `lib/auth/recuperacao.ts` | Marca de sessão de recuperação |
+| `components/auth/*` | `AuthShell`, `AuthForm`, `OAuthButtons` (flag do Azure) |
 
 ## Rotas
 
 | Rota | Arquivo |
 | --- | --- |
 | `/` | `app/page.tsx` (fallback `?code=` e redirect por papel) |
-| `/login` | `app/login/page.tsx` + `components/auth/LoginButton.tsx` |
-| `/auth/callback` | `app/auth/callback/route.ts` |
+| `/login`, `/cadastro`, `/esqueci-senha`, `/redefinir-senha`, `/aguardando-aprovacao` | `app/<rota>/page.tsx` |
+| `/auth/callback`, `/auth/confirm` | `app/auth/*/route.ts` |
 | `/analista/dashboard`, `/historico`, `/lancamento` | `app/(analista)/analista/*` |
-| `/admin/dashboard`, `/lancamento`, `/aprovacoes`, `/auditoria`, `/clientes`, `/fechamento`, `/configuracoes` | `app/(admin)/admin/*` |
+| `/admin/dashboard`, `/lancamento`, `/aprovacoes`, `/auditoria`, `/clientes`, `/usuarios`, `/fechamento`, `/configuracoes` | `app/(admin)/admin/*` |
 
 ## Exports (somente admin)
 
@@ -48,7 +59,8 @@ Os de fechamento aceitam `?periodo=anterior`; os de cliente aceitam também `?in
 
 | Arquivo | Funções |
 | --- | --- |
-| `app/actions/auth-actions.ts` | `sair` |
+| `app/actions/auth-actions.ts` | `entrarComSenha`, `cadastrar`, `solicitarRecuperacao`, `redefinirSenha`, `sair` |
+| `app/actions/usuarios-actions.ts` | `definirAcesso` |
 | `app/actions/despesas-actions.ts` | `criarDespesa`, `editarDespesa`, `editarDespesaAdmin`, `excluirDespesa` |
 | `app/actions/admin-actions.ts` | `aprovarDespesa`, `negarDespesa`, `reverterAprovacao`, `aprovarLote`, `marcarLotePago`, `salvarTaxas` |
 | `app/actions/clientes-actions.ts` | `criarCliente`, `editarCliente`, `excluirCliente` |
@@ -57,8 +69,9 @@ Os de fechamento aceitam `?periodo=anterior`; os de cliente aceitam também `?in
 
 | Arquivo | Papel |
 | --- | --- |
-| `auth.ts` | `getUsuarioPerfil`, `requireAdmin` (memoizados por request) |
-| `guards.ts` | `exigirAdmin` para actions e routes |
+| `auth.ts` | `getSessao` (não redireciona), `getUsuarioPerfil` (exige liberação), `requireAdmin` |
+| `guards.ts` | `exigirAcesso` e `exigirAdmin` para actions e routes |
+| `usuarios.ts` | Contas para a tela de liberação |
 | `despesas.ts` | Listas, auditoria, fila de aprovação e base do fechamento |
 | `dashboard.ts` | KPIs, gráficos e resumos de fechamento |
 | `analista.ts` | Visão do próprio analista |
@@ -73,7 +86,8 @@ Os de fechamento aceitam `?periodo=anterior`; os de cliente aceitam também `?in
 | `despesas-tipos.ts` | Tipos de despesa e regras de campo por tipo |
 | `calculo.ts` | Regra de valor, usada na prévia e no servidor |
 | `periodo.ts` | Quinzenas e filtros de período |
-| `clientes-fechamento.ts` | Regra de cliente interno (lista fixa; ver ADR-001) |
+| `clientes-fechamento.ts` | Sentinela de despesa sem cliente |
+| `auditoria-filtros.ts` | Zod dos filtros da auditoria, na tela e no export |
 | `csv.ts`, `xlsx.ts`, `pdf.ts` | Geração dos exports |
 | `format.ts`, `utils.ts` | Formatação pt-BR e `cn()` |
 
@@ -85,8 +99,8 @@ Os de fechamento aceitam `?periodo=anterior`; os de cliente aceitam também `?in
 
 ## Banco e configuração
 
-- `supabase/migrations/20261113000000_initial_schema.sql`: única migration versionada.
+- `supabase/migrations/`: schema inicial e quatro migrations da Fase 2 ([[01-arquitetura/banco-e-rls|lista]]).
+- `supabase/tests/rls.test.mjs`: testes de RLS e integridade.
+- `next.config.ts`: cabeçalhos de segurança.
 - `package-lock.json` + `.npmrc` (`legacy-peer-deps`, por causa do `react-day-picker` 8 com React 19).
-- `.env.example`: incompleto; a lista correta está em [[03-runbooks/ambiente-local-e-deploy|Ambiente e deploy]].
-
-Alguns comentários do código citam `_docs/`, pasta interna que não é versionada. Use este vault.
+- `.env.example`: as quatro variáveis lidas pelo app. Ver [[03-runbooks/ambiente-local-e-deploy|Ambiente e deploy]].

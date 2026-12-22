@@ -13,6 +13,11 @@ tags: [lancaqi, guia, negocio, reembolso]
 - **Analista:** lança despesas, acompanha o status e vê os próprios totais.
 - **Admin:** decide, audita, fecha a quinzena, cuida de clientes e taxas. Também pode lançar despesas próprias.
 
+## Acesso
+
+Toda conta nova nasce **pendente** e vê apenas `/aguardando-aprovacao`. O admin libera ou bloqueia em `/admin/usuarios`;
+bloquear mantém o histórico. O papel de admin só é dado por SQL administrativo.
+
 ## Ciclo de vida
 
 ```mermaid
@@ -43,7 +48,7 @@ O admin pode **excluir** despesa em qualquer status. A exclusão remove também 
 | Deslocamento | Moto, Carro | KM × taxa do veículo |
 | Despesa | Pedágio, Estacionamento, Alimentação, Almoço com cliente, Licença de software, Equipamento, Hospedagem, Passagem, Outros | Valor declarado |
 
-O servidor lê as taxas vigentes e recalcula o valor ao criar e ao editar. O número exibido no formulário é só
+O servidor lê as taxas vigentes e recalcula o valor ao criar e ao editar, e o banco repete o cálculo. O número exibido no formulário é só
 uma prévia. Mudar as taxas não altera despesas já gravadas; editar uma pendente recalcula com a taxa atual.
 
 ## Regras de preenchimento
@@ -67,7 +72,7 @@ uma prévia. Mudar as taxas não altera despesas já gravadas; editar uma penden
 3. **Fechamento:** conferir os resumos por analista e por cliente e marcar o lote como pago.
 4. **Exports:** CSV da lista; XLSX e PDF por analista ou por cliente.
    - Quinzena vigente: só `APROVADO`. Quinzena anterior: `APROVADO` e `PAGO`.
-   - Clientes internos ficam fora do resumo por cliente, salvo opção contrária.
+   - Clientes marcados como internos no cadastro ficam fora do resumo por cliente, salvo opção contrária.
 
 ## Trilha de auditoria
 

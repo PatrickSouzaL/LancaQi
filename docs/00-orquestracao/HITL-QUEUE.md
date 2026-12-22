@@ -21,10 +21,13 @@ Somente ações impossíveis pela CLI local: portais externos, migration em prod
 | Bloco | Quando | Situação |
 | --- | --- | --- |
 | A. Preparação (passos 0 a 5) | Agora | [ ] pendente |
-| B. Abertura (passos 6 e 7) | Após a implementação da Fase 2 | [ ] pendente |
+| B. Abertura (passos 6 a 8) | Depois do bloco A. Código e migrations prontos | [ ] pendente |
 
-**Não bloqueia o código.** A implementação da Fase 2 pode começar em seguida, antes mesmo do bloco A.
-**Não antecipe o bloco B:** abrir cadastros com as policies atuais expõe o cadastro de clientes.
+**O que depende do bloco B:** toda correção de banco da Fase 2. Até as quatro migrations rodarem em produção, as falhas T5,
+T6 e T7 do [[02-seguranca/threat-model|threat model]] seguem abertas lá, mesmo corrigidas no código.
+
+**Ordem obrigatória:** cadastros fechados → migrations → `git push` e deploy → provedores → abrir cadastros. Publicar o
+código antes das migrations derruba o login de todos.
 
 ## Concluídos
 

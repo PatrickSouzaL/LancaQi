@@ -32,25 +32,16 @@ Depois de copiar, ajuste `.env.local` conforme a tabela abaixo e abra `http://lo
 | `NEXT_PUBLIC_SUPABASE_URL` | URL do projeto Supabase | Obrigatória |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Chave anônima; pública, limitada pela RLS | Obrigatória |
 | `NEXT_PUBLIC_SITE_URL` | Base canônica dos redirects | Obrigatória em produção, opcional local |
-| `NEXT_PUBLIC_AUTH_AZURE_ENABLED` | Mostra o login Microsoft | Fase 2; ainda não lida pelo código |
+| `NEXT_PUBLIC_AUTH_AZURE_ENABLED` | `true` mostra o login Microsoft | Opcional; ausente equivale a `false` |
 
-- `.env.example` ainda não traz as duas últimas.
-- As entradas `AZURE_AD_*` do `.env.example` **não são lidas** pelo app: essas credenciais ficam no painel do
-  Supabase. Não as preencha.
+- Credenciais dos provedores OAuth ficam no painel do Supabase, nunca aqui.
 - Nenhuma variável exige a chave `service_role`. Não a adicione.
 
 ## Preparar um banco novo
 
-1. Aplicar `supabase/migrations/20261113000000_initial_schema.sql`. O repositório não tem
-   `supabase/config.toml`; use o SQL Editor ou rode `supabase init` antes de usar a CLI.
-2. Criar o trigger de perfil, ausente da migration inicial até a Fase 2:
-
-```sql
-CREATE TRIGGER on_auth_user_created
-  AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
-```
-
+1. Aplicar todos os arquivos de `supabase/migrations/`, na ordem do nome. O repositório não tem `supabase/config.toml`; use
+   o SQL Editor ou rode `supabase init` antes de usar a CLI.
+2. O trigger de perfil já vem na migration `20261222120000`.
 3. Criar a linha de taxas, com valores de exemplo:
 
 ```sql
@@ -60,10 +51,10 @@ WHERE NOT EXISTS (SELECT 1 FROM public.configuracoes_taxas);
 ```
 
 4. Ativar o provider no Supabase: [[03-runbooks/auth-multi-provider|Runbook de autenticação]].
-5. Entrar uma vez no app e promover o primeiro admin:
+5. Entrar uma vez no app (a conta fica em `/aguardando-aprovacao`) e promover o primeiro admin:
 
 ```sql
-UPDATE public.usuarios SET is_admin = true WHERE email = '<EMAIL_ADMIN>';
+UPDATE public.usuarios SET is_admin = true, status_acesso = 'APROVADO' WHERE email = '<EMAIL_ADMIN>';
 ```
 
 ## Validar antes do commit
@@ -76,6 +67,18 @@ npm run build
 
 `lint` e `tsc` podem rodar em paralelo; o `build` vem depois, porque também escreve em `.next/types`.
 
+### Testes de RLS e integridade
+
+Rodam em um PostgreSQL em memória, sem tocar em banco remoto. O PGlite não é dependência do projeto: instale em uma pasta
+temporária fora do repositório.
+
+```bash
+npm install --prefix <PASTA_TEMP> @electric-sql/pglite
+PGLITE=<PASTA_TEMP>/node_modules/@electric-sql/pglite/dist/index.js node --test supabase/tests/
+```
+
+Obrigatórios em toda mudança de policy, trigger ou migration.
+
 ## Deploy na Vercel
 
 - **Root Directory:** `lancaqi-app`
@@ -87,9 +90,10 @@ npm run build
 
 | Sintoma | Causa provável | Ação |
 | --- | --- | --- |
-| Login conclui e volta para `/login` | Sem linha em `usuarios` | Conferir o trigger e criar o perfil ausente |
+| `/login?error=perfil_ausente` | Sem linha em `usuarios`, ou código da Fase 2 sem as migrations | Conferir migrations e trigger |
+| Conta presa em `/aguardando-aprovacao` | Ainda não liberada | Admin libera em `/admin/usuarios` |
 | Volta deslogado após o provedor | Callback em host diferente | Ajustar `NEXT_PUBLIC_SITE_URL` e as Redirect URLs |
-| `/login?error=auth_callback` | Falha na troca do `code` | Ver o log do servidor; a tela ainda não exibe o erro |
+| `/login?error=auth_callback` | Falha na troca do `code` | Ver o log do servidor |
 | "Não foi possível obter as taxas vigentes" | `configuracoes_taxas` vazia | Executar o passo 3 |
 | `npx tsc` falha com `MODULE_NOT_FOUND` | `node_modules` misturando pnpm e npm | `npm ci`, ou `node node_modules/typescript/bin/tsc --noEmit` |
 | Erro de peer dependency na instalação | `.npmrc` ignorado | Instalar de dentro de `lancaqi-app/` |

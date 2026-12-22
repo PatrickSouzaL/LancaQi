@@ -27,10 +27,10 @@ https://<PROJECT_REF>.supabase.co/auth/v1/callback
 | Bloco | Quando | Passos |
 | --- | --- | --- |
 | **A. Preparação** | Agora | 0 a 5 |
-| **B. Abertura** | Depois das migrations e do deploy da Fase 2 | 6 e 7 |
+| **B. Abertura** | Depois do bloco A; o código da Fase 2 já está pronto | 6 a 8 |
 
 > [!danger] Não abra cadastros antes do bloco B
-> Com as policies atuais, qualquer conta nova consegue ler o cadastro de clientes pela API.
+> Sem as migrations da Fase 2 em produção, qualquer conta nova consegue ler o cadastro de clientes pela API.
 
 ---
 
@@ -42,10 +42,10 @@ Supabase → **Authentication → Sign In / Providers**:
 
 - [ ] **Allow new users to sign up**: desligado
 - [ ] **Allow anonymous sign-ins**: desligado
-- [ ] Conferir em **Authentication → Users** se há contas que você não reconhece. Não exclua: exclusão apaga
-      as despesas em cascata. Investigue primeiro.
+- [ ] Conferir em **Authentication → Users** se há contas que você não reconhece. Não exclua antes das
+      migrations: a exclusão apaga as despesas em cascata. Investigue primeiro.
 
-Quem já tem conta continua entrando. Um colaborador novo só conseguirá o primeiro acesso após o bloco B.
+Quem já tem conta continua entrando. Uma conta nova só conseguirá o primeiro acesso após o bloco B.
 
 ## 1. Microsoft Entra ID: manter
 
@@ -141,7 +141,7 @@ No plano gratuito, projetos criados a partir de 3 de junho de 2026 só editam te
 <p>Se não foi você, ignore esta mensagem. Sua senha continua a mesma.</p>
 ```
 
-A rota `/auth/confirm` só existe após a Fase 2.
+A rota `/auth/confirm` só responde em produção após o deploy do passo 7.
 
 ### Rate limits
 
@@ -159,34 +159,57 @@ A rota `/auth/confirm` só existe após a Fase 2.
 | `NEXT_PUBLIC_SITE_URL` | `https://<DOMINIO_PRODUCAO>` |
 | `NEXT_PUBLIC_AUTH_AZURE_ENABLED` | `true` |
 
-- [ ] Criar `NEXT_PUBLIC_AUTH_AZURE_ENABLED` **antes** do deploy da Fase 2. Sem ela, o botão da Microsoft some.
-      No código atual a variável ainda não é lida
+- [ ] Criar `NEXT_PUBLIC_AUTH_AZURE_ENABLED` **antes** do deploy da Fase 2. Sem ela, o botão da Microsoft some
 - [ ] Client secrets de Google, GitHub e Microsoft ficam só no Supabase, nunca na Vercel
 
 ---
 
 # Bloco B: abertura
 
-Pré-requisito: migrations da Fase 2 revisadas e prontas.
+> [!danger] Migrations antes do deploy
+> O código da Fase 2 lê `usuarios.status_acesso`. Publicado antes das migrations, **ninguém consegue entrar**. O contrário
+> é seguro: o código antigo funciona com o banco novo.
 
-## 6. Aplicar e publicar
+## 6. Aplicar as migrations
 
-- [ ] Gerar backup do banco
-- [ ] No SQL Editor, listar os triggers existentes em `auth.users`:
+- [ ] Gerar backup do banco (Supabase → **Database → Backups**, ou `pg_dump`)
+- [ ] **SQL Editor:** executar o conteúdo dos quatro arquivos, um por vez, nesta ordem
+
+| Ordem | Arquivo em `lancaqi-app/supabase/migrations/` | Conteúdo |
+| --- | --- | --- |
+| 1 | `20261222120000_usuarios_acesso_e_trigger.sql` | `status_acesso`, trigger de perfil, `tem_acesso()`, `definir_acesso_usuario()` |
+| 2 | `20261222120100_rls_contas_liberadas.sql` | Todas as policies refeitas |
+| 3 | `20261222120200_despesas_integridade.sql` | FK `RESTRICT` e trigger de valor e ciclo de vida |
+| 4 | `20261222120300_clientes_interno.sql` | Coluna `clientes.interno` |
+
+Cada arquivo é uma transação: se falhar, nada dele é aplicado. Rodar de novo é seguro.
+
+- [ ] Conferir as contas. Admins e contas Microsoft entram aprovadas; qualquer outra fica pendente, para você avaliar:
 
 ```sql
-SELECT tgname, pg_get_triggerdef(oid)
-FROM pg_trigger
+SELECT status_acesso, is_admin, count(*) FROM public.usuarios GROUP BY 1, 2;
+SELECT id, email, criado_em FROM public.usuarios WHERE status_acesso = 'PENDENTE';
+```
+
+- [ ] Conferir que existe um trigger de perfil:
+
+```sql
+SELECT tgname FROM pg_trigger
 WHERE tgrelid = 'auth.users'::regclass AND NOT tgisinternal;
 ```
 
-- [ ] Aplicar as migrations da Fase 2, na ordem do nome do arquivo
-- [ ] Publicar o código da Fase 2
-- [ ] Marcar os clientes internos em `/admin/clientes`
+## 7. Publicar e abrir
+
+- [ ] Publicar o código da Fase 2: `git push` e merge em `main`
+- [ ] Testar o login Microsoft de uma conta existente **antes** de seguir
+- [ ] Marcar os clientes internos em `/admin/clientes`, antes do próximo fechamento
 - [ ] Supabase → Providers: ativar **Google** e **GitHub** com as credenciais guardadas; ativar **Email**
 - [ ] Ligar **Allow new users to sign up**
 
-## 7. Checklist de validação
+Sem SMTP próprio, deixe **Email** desligado: Google e GitHub não dependem dele. O formulário continua na tela, mas
+responde que os cadastros estão fechados.
+
+## 8. Checklist de validação
 
 **Acesso**
 
@@ -198,7 +221,8 @@ WHERE tgrelid = 'auth.users'::regclass AND NOT tgisinternal;
 
 **Segurança**
 
-- [ ] Conta nova não vê clientes, taxas nem despesas de terceiros
+- [ ] Conta nova cai em `/aguardando-aprovacao` e só entra após **Liberar** em `/admin/usuarios`
+- [ ] Conta bloqueada perde o acesso ao recarregar a página
 - [ ] Conta nova tem `is_admin = false`:
 
 ```sql
@@ -212,7 +236,8 @@ SELECT id, is_admin FROM public.usuarios WHERE is_admin; -- somente admins conhe
 - [ ] `/auth/callback?next=//example.com` não sai do domínio
 - [ ] Login, cadastro e recuperação respondem igual para e-mail existente e inexistente
 
-**Reversão:** desligue *Allow new users to sign up* e os provedores novos. O login Microsoft não é afetado.
+**Reversão:** desligue *Allow new users to sign up* e os provedores novos. Se precisar voltar o código, faça rollback na
+Vercel; as migrations podem ficar.
 
 ---
 
@@ -236,6 +261,7 @@ SELECT id, is_admin FROM public.usuarios WHERE is_admin; -- somente admins conhe
 
 ## Preservar o histórico
 
-- **Não exclua usuários** em Authentication → Users. A exclusão apaga despesas e aprovações em cascata.
-- Para remover o acesso de alguém, bloqueie a conta ou desligue `acesso_liberado` (Fase 2).
+- Para remover o acesso de alguém, use **Bloquear** em `/admin/usuarios`. O efeito é imediato, mesmo com sessão aberta.
+- Não exclua usuários em Authentication → Users. Com as migrations aplicadas, a exclusão de quem tem despesas falha; sem
+  elas, apaga o histórico em cascata.
 - Faça um backup antes do corte.
