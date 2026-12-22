@@ -204,6 +204,17 @@ test("negação exige motivo e é terminal", async () => {
   await nega(como("admin", upd("status = 'APROVADO', motivo_negacao = NULL")), /inválida/);
 });
 
+test("admin exclui cliente vinculado a despesa já aprovada", async () => {
+  const [c] = (await como("admin", "INSERT INTO public.clientes (nome, interno) VALUES ('Temporário', true) RETURNING *", { manter: true })).rows;
+  const [d] = (await como("bia", lancar("bia", { cliente_id: c.id }), { manter: true })).rows;
+  await como("admin", `UPDATE public.despesas SET status = 'APROVADO' WHERE id = '${d.id}'`, { manter: true });
+  assert.equal((await como("admin", `DELETE FROM public.clientes WHERE id = '${c.id}'`, { manter: true })).affectedRows, 1);
+  const [depois] = await sql(`SELECT * FROM public.despesas WHERE id = '${d.id}'`);
+  assert.equal(depois.cliente_id, null);
+  assert.equal(depois.status, "APROVADO");
+  assert.equal(depois.aprovador_id, ID.admin);
+});
+
 test("excluir conta no Auth não apaga histórico", async () => {
   await assert.rejects(db.query(`DELETE FROM auth.users WHERE id = '${ID.ana}'`), /despesas_usuario_id_fkey/);
   assert.ok((await sql(`SELECT 1 FROM public.despesas WHERE usuario_id = '${ID.ana}'`)).length > 0);
