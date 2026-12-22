@@ -5,7 +5,7 @@ description: Padrões de autenticação do LançaQi com @supabase/ssr e Next.js 
 
 # Autenticação Next.js 16 + Supabase
 
-Decisão completa: `docs/01-arquitetura/adrs/ADR-001-auth-multi-provider.md`.
+Decisões: `docs/01-arquitetura/adrs/ADR-001-auth-multi-provider.md` (login) e `ADR-003-multi-tenant.md` (empresas e papéis).
 Ameaças: `docs/02-seguranca/threat-model.md`. Painéis: `docs/03-runbooks/auth-multi-provider.md`.
 
 ## O que existe hoje
@@ -16,28 +16,30 @@ Ameaças: `docs/02-seguranca/threat-model.md`. Painéis: `docs/03-runbooks/auth-
 | Cliente servidor (async) | `lib/supabase/server.ts` |
 | Renovação de sessão e bloqueio de rotas | `proxy.ts` → `lib/supabase/middleware.ts` |
 | Perfil e guarda de página | `lib/data/auth.ts` (`getSessao`, `getUsuarioPerfil`, `requireAdmin`) |
-| Guarda de action e route | `lib/data/guards.ts` (`exigirAcesso`, `exigirAdmin`) |
-| Destino pós-login | `lib/auth/destino.ts` (`destinoPosLogin`, `destinoSeguro`, `temAcesso`) |
+| Guarda de action e route | `lib/data/guards.ts` (`exigirConta`, `exigirAcesso`, `exigirAdmin`) |
+| Destino pós-login | `lib/auth/destino.ts` (`destinoPosLogin`, `destinoSeguro`) |
+| Conta, empresas e empresa ativa | `lib/auth/perfil.ts` (`lerAcesso`) |
+| Volta ao convite após confirmar o e-mail | `lib/auth/retorno.ts` |
 | Zod e política de senha | `lib/auth/schemas.ts` |
 | OAuth e flag do Azure | `components/auth/OAuthButtons.tsx` |
 | Actions | `app/actions/auth-actions.ts` |
 | PKCE e links de e-mail | `app/auth/callback/route.ts`, `app/auth/confirm/route.ts` |
-| Liberação de contas | `/admin/usuarios` → RPC `definir_acesso_usuario` |
+| Empresa e equipe | `app/actions/empresa-actions.ts`, `app/actions/equipe-actions.ts` → funções do banco |
 | URL canônica | `lib/url.ts` |
 
 ## Regras
 
 1. Nada de código entre `createServerClient` e `getUser()` no proxy.
 2. Todo redirect no proxy copia os cookies de `supabaseResponse`.
-3. Autorizar com `getUser()` + `usuarios`. Nunca `getSession()`.
+3. Autorizar com `getUser()` + `membros_organizacao`. Nunca `getSession()`.
 4. A base do redirect é `getCanonicalBaseURL()`, para o cookie ficar no mesmo host.
 5. O proxy é a primeira camada, não a única: layout, action e RLS também verificam.
 6. OAuth parte sempre do cliente browser de `@supabase/ssr`, que usa PKCE.
 
 ## Destino pós-login seguro
 
-Use sempre `destinoPosLogin(perfil, next)`: sem liberação, `/aguardando-aprovacao`; liberado, `next` validado por
-`destinoSeguro` ou a rota inicial do papel. Nunca concatene `next` por conta própria.
+Use sempre `destinoPosLogin(await lerAcesso(...), next)`: convite em `next` volta ao convite; sem empresa, `/onboarding`; com
+empresa, `next` validado por `destinoSeguro` ou a rota inicial do papel. Nunca concatene `next` por conta própria.
 
 ## OAuth multi-provedor
 
@@ -72,15 +74,16 @@ Use sempre `destinoPosLogin(perfil, next)`: sem liberação, `/aguardando-aprova
 
 - `SECURITY DEFINER` com `SET search_path = public`.
 - Nome: `COALESCE` de `full_name`, `name`, `user_name` e prefixo do e-mail.
-- `is_admin = false` e `status_acesso = 'PENDENTE'` literais. `ON CONFLICT (id) DO NOTHING`.
+- Cria só o perfil: nenhuma empresa nem papel sai dos metadados. `ON CONFLICT (id) DO NOTHING`.
 - Trigger criado na migration `20261222120000`, se nenhum outro já chamar a função.
 - `ON CONFLICT (id)` não cobre a constraint `usuarios_email_key`; ver ADR-001.
 
 ## Antes de concluir
 
 - [ ] `//host`, `/\host`, `https://host` e `/administrador` caem no destino padrão
-- [ ] Usuário novo nasce sem admin e sem acesso aos dados internos
+- [ ] Usuário novo nasce sem empresa e cai em `/onboarding`
+- [ ] Convite aberto sem sessão volta ao convite após login e após cadastro
 - [ ] Mensagens idênticas para e-mail existente e inexistente
 - [ ] Login Microsoft continua funcionando com a flag ligada
-- [ ] Página nova não envia dados a conta pendente (a guarda fica na leitura, não só no layout)
+- [ ] Página nova não envia dados a conta sem empresa (a guarda fica na leitura, não só no layout)
 - [ ] `lint`, `tsc --noEmit`, `build` e `supabase/tests/` passam

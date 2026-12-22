@@ -18,14 +18,16 @@ chamar a API REST direto. A policy precisa resistir mesmo sem a Server Action.
 
 ## Tools & Execution
 1. Conferir a mudança contra `docs/02-seguranca/threat-model.md`.
-2. Em policies, testar mentalmente: visitante, analista dono, analista alheio, admin.
+2. Em policies, testar mentalmente: visitante, conta sem empresa, analista dono, analista alheio, gestor da
+   empresa e **gestor de outra empresa**.
 3. Em `INSERT` e `UPDATE`, verificar **quais colunas** o cliente consegue fixar, não só de quem é a linha.
 4. Em redirects, testar `//host`, `/\host`, URL absoluta e prefixo parecido (`/administrador`).
 5. Varrer segredos e dados corporativos antes do commit.
 
 ## Guardrails
-- `getUser()` + `usuarios`; nunca `getSession()` para autorizar.
-- `is_admin` nunca vem de formulário ou `raw_user_meta_data`.
+- `getUser()` + `membros_organizacao`; nunca `getSession()` para autorizar.
+- Empresa e papel nunca vêm de formulário ou `raw_user_meta_data`.
+- Tabela de domínio nova: `organizacao_id`, FK composta, policy por empresa e teste em `supabase/tests/tenant.test.mjs`.
 - Função `SECURITY DEFINER` sempre com `search_path` fixo e `EXECUTE` restrito.
 - Não ler nem imprimir `.env*`.
 - Em repositório público, descrever a lacuna e a correção, sem roteiro de exploração.

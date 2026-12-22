@@ -1,6 +1,6 @@
 # LançaQi: contexto para IA
 
-Gestão de reembolso de despesas e deslocamentos com aprovação e fechamento quinzenal.
+Gestão de reembolso de despesas e deslocamentos com aprovação e fechamento quinzenal. Multi-tenant: cada empresa isolada.
 O código do app vive em `lancaqi-app/`. Este arquivo é só o índice; carregue o resto sob demanda.
 
 ## Stack real
@@ -59,9 +59,10 @@ npm run build        # build de produção
 
 ## Regras que não se negociam
 
-- Autorização no servidor: `supabase.auth.getUser()` + consulta em `usuarios`. Nunca `getSession()`.
-- Toda leitura em `lib/data/*` exige `getUsuarioPerfil()` ou `requireAdmin()`; toda action, `exigirAcesso()` ou `exigirAdmin()`.
-- `usuarios.is_admin` jamais vem do cliente nem de metadados do provedor.
+- Autorização no servidor: `supabase.auth.getUser()` + vínculo em `membros_organizacao`. Nunca `getSession()`.
+- Toda leitura em `lib/data/*` exige `getUsuarioPerfil()` ou `requireAdmin()`; toda action, `exigirAcesso()` ou `exigirAdmin()`
+  (`exigirConta()` só para criar, trocar ou entrar em empresa). Toda consulta de domínio filtra por `organizacao_id`.
+- Empresa ativa e papel jamais vêm do cliente nem de metadados do provedor. `usuarios.is_admin` é legado e não autoriza nada.
 - Valor financeiro é sempre recalculado no servidor e no banco: `lib/calculo.ts` e o trigger de `despesas` andam juntos.
 - Nunca leia, imprima ou copie valores de `.env*`. Use placeholders (`<SUPABASE_URL>`).
 - O repositório é **público**: nada de nome de empresa, cliente, URL interna ou caminho local.

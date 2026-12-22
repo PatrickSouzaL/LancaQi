@@ -7,7 +7,10 @@ Modelo **AI-first**, **executor-first** e **secure by design**. Vale para qualqu
 - **App:** `lancaqi-app/`, Next.js 16 (App Router), React 19, TypeScript `strict`.
 - **Leitura:** Server Components chamam `lib/data/*` (DAL com `server-only`).
 - **Escrita:** Server Actions em `app/actions/*`, com Zod, autorização e `revalidatePath`.
-- **Sessão:** `proxy.ts` → `lib/supabase/middleware.ts` renova cookies e protege `/admin/*` e `/analista/*`.
+- **Sessão:** `proxy.ts` → `lib/supabase/middleware.ts` renova cookies e protege `/admin/*`, `/analista/*`, `/onboarding` e
+  `/convite/*`.
+- **Multi-tenant:** todo dado de domínio pertence a uma empresa (`organizacao_id`); o papel é do vínculo em
+  `membros_organizacao`. Decisão: `docs/01-arquitetura/adrs/ADR-003-multi-tenant.md`.
 - **Banco:** Supabase PostgreSQL + Auth + RLS. Schema em `lancaqi-app/supabase/migrations/`.
 - **Exports:** Route Handlers em `/admin/auditoria/export` (CSV) e `/admin/fechamento/export/*` (CSV, XLSX, PDF).
 
@@ -76,14 +79,15 @@ Só marque algo como concluído depois de validar. Se um passo falhou ou foi pul
 
 ## §4 Regras inegociáveis de segurança
 
-1. **Autorização no servidor** sempre via `supabase.auth.getUser()` + consulta em `usuarios`.
+1. **Autorização no servidor** sempre via `supabase.auth.getUser()` + vínculo em `membros_organizacao`.
    Nunca confie em `getSession()` nem em claims vindas do cliente.
-2. **`usuarios.is_admin` é imutável** por cadastro ou cliente. Todo usuário nasce `is_admin = false`;
-   a promoção é feita só por SQL administrativo. Conta nova nasce `PENDENTE` e não lê dados até ser liberada.
-   Toda leitura em `lib/data/*` chama `getUsuarioPerfil()` ou `requireAdmin()`: a guarda do layout não basta.
+2. **Empresa e papel nunca vêm do cliente.** São lidos do banco a cada requisição. Conta nova nasce sem empresa; vínculo e papel
+   só mudam pelas funções do banco. `usuarios.is_admin` é legado e não autoriza nada.
+   Toda leitura em `lib/data/*` chama `getUsuarioPerfil()` ou `requireAdmin()` e filtra por `organizacao_id`: nem a guarda do
+   layout nem a RLS bastam sozinhas.
 3. **Zod v4** em toda Server Action e todo Route Handler, inclusive em query params.
 4. **Open Redirect:** `/auth/callback` e `/auth/confirm` só aceitam caminho relativo que comece com
-   `/`, não comece com `//` e respeite o prefixo do papel (`/admin` ou `/analista`).
+   `/`, não comece com `//` e respeite o prefixo do papel (`/admin` ou `/analista`), ou `/convite/<token>` no formato exato.
 5. **Sem enumeração de contas:** login, cadastro e recuperação respondem com mensagem genérica.
 6. **RLS habilitada e revisada** em toda tabela do schema `public`. As policies precisam se sustentar
    sozinhas: a API do Supabase é acessível sem passar pelas Server Actions.
