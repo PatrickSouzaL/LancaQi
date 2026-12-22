@@ -1,0 +1,63 @@
+# LançaQi: contexto para IA
+
+Gestão de reembolso de despesas e deslocamentos com aprovação e fechamento quinzenal.
+O código do app vive em `lancaqi-app/`. Este arquivo é só o índice; carregue o resto sob demanda.
+
+## Stack real
+
+- Next.js 16.2.9 (App Router, Server Actions, `proxy.ts` no lugar do antigo `middleware.ts`)
+- React 19.2.4, TypeScript `strict`
+- Tailwind CSS v4 (tokens em `app/globals.css`, sem `tailwind.config`), shadcn/ui estilo `radix-nova`
+- Supabase: PostgreSQL + Auth + RLS via `@supabase/ssr`
+- Zod v4 em toda entrada; exports com `exceljs` (XLSX), `pdfkit` (PDF) e CSV próprio
+
+O Next 16 tem mudanças incompatíveis com versões anteriores. Na dúvida, consulte
+`lancaqi-app/node_modules/next/dist/docs/` antes de escrever código.
+
+## Leitura mínima no início da sessão
+
+1. `AGENTS.md`
+2. O **último bloco** de `docs/00-orquestracao/STATE.md`
+3. Somente os itens **abertos** de `docs/00-orquestracao/HITL-QUEUE.md`
+
+Não leia o vault inteiro. Parta de `docs/04-guia-do-projeto/00-indice.md` e abra só o necessário.
+
+## Carregar sob demanda
+
+| Quando | Arquivo |
+| --- | --- |
+| Planejar ou dividir trabalho | `.claude/agents/orchestrator.md` |
+| Decisão de arquitetura, ADR | `.claude/agents/architect.md` |
+| Auth, RLS, revisão de segurança | `.claude/agents/appsec.md` |
+| Implementar feature | `.claude/agents/dev-fullstack.md` |
+| UI, landing, animação | `.claude/agents/ui-ux-motion.md` |
+| Documentação e README | `.claude/agents/scribe.md` |
+| Login, cadastro, callback, trigger | `.claude/skills/nextjs-supabase-auth/SKILL.md` |
+| Landing page e motion | `.claude/skills/ui-motion-landing/SKILL.md` |
+| Sincronizar vault, ADRs, runbooks | `.claude/skills/docs-vault-sync/SKILL.md` |
+
+## Comandos (dentro de `lancaqi-app/`)
+
+```bash
+npm run dev          # desenvolvimento
+npm run lint         # ESLint
+npx tsc --noEmit     # typecheck
+npm run build        # build de produção
+```
+
+- `lint` e `tsc` podem rodar em paralelo. Rode o `build` depois do `tsc`: os dois usam `.next/types`.
+- Se `npx tsc` falhar com `MODULE_NOT_FOUND`, use `node node_modules/typescript/bin/tsc --noEmit`.
+- O gerenciador do projeto é o **npm** (`package-lock.json`). Não versione `pnpm-lock.yaml`.
+- Ainda não há suíte de testes automatizados. Não afirme que "os testes passaram".
+
+## Regras que não se negociam
+
+- Autorização no servidor: `supabase.auth.getUser()` + consulta em `usuarios`. Nunca `getSession()`.
+- `usuarios.is_admin` jamais vem do cliente nem de metadados do provedor.
+- Valor financeiro é sempre recalculado no servidor.
+- Nunca leia, imprima ou copie valores de `.env*`. Use placeholders (`<SUPABASE_URL>`).
+- O repositório é **público**: nada de nome de empresa, cliente, URL interna ou caminho local.
+- Documente mudança crítica por conta própria e avise em uma linha o que registrou.
+
+`docs/` é a fonte de verdade versionada. `_docs/` é legado local e ignorado pelo Git: se divergirem,
+vale `docs/`.

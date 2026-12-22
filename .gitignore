@@ -1,0 +1,23 @@
+# Raiz do monorepo. As regras específicas do app ficam em lancaqi-app/.gitignore.
+
+# Governança de IA: versiona apenas agentes e skills.
+# CLAUDE.md, AGENTS.md e docs/ (nesta raiz) são versionados de propósito.
+/.claude/*
+!/.claude/agents/
+!/.claude/skills/
+**/.claude/settings.local.json
+
+# Documentação interna legada: nunca publicar.
+_docs/
+
+# Segredos
+.env*
+!.env.example
+
+# Estado local do Obsidian
+.obsidian/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+Desktop.ini

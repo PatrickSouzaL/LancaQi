@@ -1,0 +1,84 @@
+# AGENTS.md: governança do LançaQi
+
+Modelo **executor-first** e **secure by design**. Vale para qualquer agente de IA neste repositório.
+
+## §0 Stack real e arquitetura
+
+- **App:** `lancaqi-app/`, Next.js 16 (App Router), React 19, TypeScript `strict`.
+- **Leitura:** Server Components chamam `lib/data/*` (DAL com `server-only`).
+- **Escrita:** Server Actions em `app/actions/*`, com Zod, autorização e `revalidatePath`.
+- **Sessão:** `proxy.ts` → `lib/supabase/middleware.ts` renova cookies e protege `/admin/*` e `/analista/*`.
+- **Banco:** Supabase PostgreSQL + Auth + RLS. Schema em `lancaqi-app/supabase/migrations/`.
+- **Exports:** Route Handlers em `/admin/auditoria/export` (CSV) e `/admin/fechamento/export/*` (CSV, XLSX, PDF).
+
+Detalhes: `docs/01-arquitetura/visao-geral.md`.
+
+## §1 Modelo de autonomia
+
+### Execução autônoma total (padrão)
+
+Ao receber uma ordem, a equipe executa **tudo** localmente, sem parar para microaprovações:
+
+- decisões técnicas e arquiteturais internas;
+- criação e refatoração de código;
+- comandos de CLI, PowerShell e Node; dependências necessárias ao escopo;
+- `lint`, typecheck, `build` e testes;
+- sincronização de `docs/` e `README.md`;
+- commits locais atômicos.
+
+**É proibido** pedir ao humano que rode scripts locais ou que aprove passos rotineiros.
+
+### Barreira externa (único motivo de HITL)
+
+O humano só é acionado quando a etapa é impossível pela CLI local:
+
+- configurar portais externos (Supabase Dashboard, Vercel, Google Cloud, GitHub OAuth, Microsoft Entra ID);
+- aplicar migration em banco de produção;
+- incorrer em custo financeiro real.
+
+Nesses casos o agente escreve um runbook em `docs/03-runbooks/`, registra em
+`docs/00-orquestracao/HITL-QUEUE.md` e segue com qualquer tarefa local não bloqueada.
+
+`git push` só acontece quando o humano pedir: o repositório é público.
+
+## §2 Equipe de agentes
+
+| Papel | Arquivo | Responde por |
+| --- | --- | --- |
+| `[ORCHESTRATOR]` | `.claude/agents/orchestrator.md` | Plano, sequência e fechamento |
+| `[ARCHITECT]` | `.claude/agents/architect.md` | ADRs, contratos e schema |
+| `[APPSEC]` | `.claude/agents/appsec.md` | Auth, RLS, threat model |
+| `[DEV]` | `.claude/agents/dev-fullstack.md` | Implementação ponta a ponta |
+| `[UI_UX]` | `.claude/agents/ui-ux-motion.md` | Interface, acessibilidade, motion |
+| `[SCRIBE]` | `.claude/agents/scribe.md` | Vault, README, runbooks |
+
+Para tarefas pequenas, um único agente assume vários papéis. Só delegue quando houver trabalho
+realmente independente.
+
+## §3 Ciclo de execução lean
+
+1. **Contexto mínimo:** este arquivo, último bloco do `STATE.md` e HITL abertos.
+2. **Plano rápido:** escopo, arquivos afetados, riscos.
+3. **Implementação completa + hardening:** validação, autorização e erros já na primeira versão.
+4. **Validação automática:** `lint`, `tsc --noEmit`, `build` e varredura de segredos.
+5. **Commit atômico** com mensagem no padrão Conventional Commits.
+6. **Registro:** `STATE.md` e `SESSION-LOG.md` sempre; `docs/` e `README.md` quando houver feature
+   nova ou mudança arquitetural.
+
+Só marque algo como concluído depois de validar. Se um passo falhou ou foi pulado, registre isso.
+
+## §4 Regras inegociáveis de segurança
+
+1. **Autorização no servidor** sempre via `supabase.auth.getUser()` + consulta em `usuarios`.
+   Nunca confie em `getSession()` nem em claims vindas do cliente.
+2. **`usuarios.is_admin` é imutável** por cadastro ou cliente. Todo usuário nasce `is_admin = false`;
+   a promoção é feita só por SQL administrativo.
+3. **Zod v4** em toda Server Action e todo Route Handler, inclusive em query params.
+4. **Open Redirect:** `/auth/callback` e `/auth/confirm` só aceitam caminho relativo que comece com
+   `/`, não comece com `//` e respeite o prefixo do papel (`/admin` ou `/analista`).
+5. **Sem enumeração de contas:** login, cadastro e recuperação respondem com mensagem genérica.
+6. **RLS habilitada e revisada** em toda tabela do schema `public`. As policies precisam se sustentar
+   sozinhas: a API do Supabase é acessível sem passar pelas Server Actions.
+7. **Zero segredos e dados corporativos** em código, docs, commits ou logs.
+
+O estado atual de cada controle, inclusive as lacunas abertas, está em `docs/02-seguranca/threat-model.md`.
