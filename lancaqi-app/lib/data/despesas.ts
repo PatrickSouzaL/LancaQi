@@ -1,5 +1,6 @@
 import "server-only";
 
+import { requireAdmin } from "@/lib/data/auth";
 import {
   DESPESA_SELECT,
   DESPESA_SELECT_BUSCA,
@@ -11,9 +12,10 @@ import type { Periodo } from "@/lib/periodo";
 import type { Despesa, StatusDespesa, TipoDespesa } from "@/lib/types";
 
 /**
- * Leitura de despesas via Supabase. O acesso é controlado pela RLS:
- * admin (`is_admin()`) enxerga tudo; analista, apenas as próprias
- * (`auth.uid() = usuario_id`). Ordenado por `criado_em DESC`.
+ * Leitura de despesas da área admin. Toda função deste módulo chama
+ * `requireAdmin()`: layout e página renderizam em paralelo, então a guarda do
+ * layout sozinha não impede a página de enviar dados. A RLS é a segunda barreira.
+ * As despesas do próprio analista vêm de `lib/data/analista.ts`.
  *
  * O filtro opcional de `periodo` restringe por intervalo de datas (quinzena),
  * aplicado server-side sobre a coluna `data` (DATE). O filtro opcional de
@@ -25,6 +27,7 @@ export async function getDespesas(
   periodo?: Periodo,
   status?: StatusDespesa | StatusDespesa[],
 ): Promise<Despesa[]> {
+  await requireAdmin();
   const supabase = await createClient();
   let query = supabase
     .from("despesas")
@@ -72,6 +75,7 @@ export interface AuditoriaFiltros {
 export async function getDespesasParaAuditoria(
   filtros: AuditoriaFiltros = {},
 ): Promise<Despesa[]> {
+  await requireAdmin();
   const supabase = await createClient();
   const busca = filtros.termo?.trim();
 
@@ -116,6 +120,7 @@ export async function getDespesasParaAuditoria(
  * desempate para lançamentos do mesmo dia.
  */
 export async function getDespesasRecentes(limite = 5): Promise<Despesa[]> {
+  await requireAdmin();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("despesas")
@@ -152,12 +157,13 @@ export const STATUS_CONSOLIDADO: StatusDespesa[] = ["APROVADO", "PAGO"];
  * `incluirPagas` acrescenta as `PAGO` — usado na consulta da quinzena anterior,
  * onde o lote já foi quitado e o interesse é conferir o fechamento fechado. Na
  * quinzena vigente fica fora, para a fila de pagamento não repetir o já pago.
- * Ver `_docs/02-Architecture/feature_expense_approval.md`.
+ * Ver `docs/04-guia-do-projeto/01-fluxo-reembolsos.md`.
  */
 export async function getDespesasFechamento(
   periodo?: Periodo,
   opts: { incluirPagas?: boolean } = {},
 ): Promise<Despesa[]> {
+  await requireAdmin();
   const supabase = await createClient();
   let query = supabase
     .from("despesas")
@@ -191,6 +197,7 @@ export async function getDespesasFechamento(
 export async function getDespesasParaAprovacao(
   periodo?: Periodo,
 ): Promise<Despesa[]> {
+  await requireAdmin();
   const supabase = await createClient();
   let query = supabase
     .from("despesas")

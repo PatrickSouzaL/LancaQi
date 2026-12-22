@@ -2,7 +2,7 @@ import { createBrowserClient } from "@supabase/ssr";
 
 /**
  * Cliente Supabase para Client Components (browser). Usado, por ex., no
- * LoginButton para iniciar o fluxo OAuth.
+ * OAuthButtons para iniciar o fluxo OAuth.
  */
 export function createClient() {
   return createBrowserClient(

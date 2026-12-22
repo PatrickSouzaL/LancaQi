@@ -3,7 +3,7 @@
  *
  * Retorna `NEXT_PUBLIC_SITE_URL` normalizada (https + sem barra final), ou
  * `null` se não estiver definida. Defina-a na Vercel com o domínio de produção
- * (ex.: https://lanca-qi.vercel.app).
+ * (ex.: https://app.exemplo.com).
  *
  * IMPORTANTE: NÃO usamos `VERCEL_URL`/`NEXT_PUBLIC_VERCEL_URL` como fallback —
  * elas apontam para o host ESPECÍFICO DO DEPLOY, diferente do domínio canônico.
@@ -17,4 +17,18 @@ export function getCanonicalBaseURL(): string | null {
   if (!url) return null;
   const comProtocolo = url.startsWith("http") ? url : `https://${url}`;
   return comProtocolo.replace(/\/+$/, "");
+}
+
+/**
+ * Base dos redirects em Route Handlers de autenticação. Prioridade: URL canônica
+ * → host real da requisição (`x-forwarded-host`, definido pela Vercel) → origem.
+ * O redirect precisa ficar no host onde o cookie de sessão foi gravado; em
+ * produção, `NEXT_PUBLIC_SITE_URL` deve estar definida para não depender do header.
+ */
+export function resolverBaseURL(request: Request): string {
+  const canonica = getCanonicalBaseURL();
+  if (canonica) return canonica;
+  const host = request.headers.get("x-forwarded-host");
+  const proto = request.headers.get("x-forwarded-proto") ?? "https";
+  return host ? `${proto}://${host}` : new URL(request.url).origin;
 }

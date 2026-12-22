@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getUsuarioPerfil } from "@/lib/data/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { ConfiguracoesTaxas } from "@/lib/types";
 
@@ -19,10 +20,11 @@ const FALLBACK: ConfiguracoesTaxas = {
 };
 
 /**
- * Lê a linha única de `configuracoes_taxas` (RLS: leitura para autenticados).
+ * Lê a linha única de `configuracoes_taxas` (RLS: leitura para contas liberadas).
  * Decimais podem vir como string do PostgREST → normaliza para number.
  */
 export async function getConfiguracoesTaxas(): Promise<ConfiguracoesTaxas> {
+  await getUsuarioPerfil(); // conta pendente não passa daqui
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("configuracoes_taxas")

@@ -8,8 +8,7 @@ import { getUsuarioPerfil } from "@/lib/data/auth";
  * final, conforme Visao_Analista.md (simplicidade, zero atrito). A
  * interatividade (rota ativa) fica isolada em AnalistaNav ("use client").
  *
- * A identidade vem do usuário autenticado (`getUsuarioPerfil`). As listagens
- * de despesas ainda usam mock (ver gap de migração em ADR_003).
+ * A identidade vem do usuário autenticado e liberado (`getUsuarioPerfil`).
  */
 export default async function AnalistaLayout({
   children,

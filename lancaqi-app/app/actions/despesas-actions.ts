@@ -22,8 +22,8 @@ import {
   usaTrajetoTexto,
   usaValorDeclarado,
 } from "@/lib/despesas-tipos";
-import { createClient } from "@/lib/supabase/server";
-import { exigirAdmin } from "@/lib/data/guards";
+import type { createClient } from "@/lib/supabase/server";
+import { exigirAcesso, exigirAdmin } from "@/lib/data/guards";
 import type { ConfiguracoesTaxas, TipoDespesa } from "@/lib/types";
 
 /**
@@ -308,6 +308,7 @@ function derivarValores(dados: DespesaCampos, taxas: ConfiguracoesTaxas) {
 function revalidarListagens() {
   revalidatePath("/analista/historico");
   revalidatePath("/analista/dashboard");
+  revalidatePath("/admin/aprovacoes");
   revalidatePath("/admin/auditoria");
   revalidatePath("/admin/dashboard");
   revalidatePath("/admin/fechamento");
@@ -325,17 +326,9 @@ function revalidarListagens() {
 export async function criarDespesa(
   formData: FormData,
 ): Promise<CriarDespesaState> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    console.error("criarDespesa: usuário não autenticado.", authError?.message);
-    return { ok: false, error: "Sessão expirada. Faça login novamente." };
-  }
+  const ctx = await exigirAcesso();
+  if (!ctx.ok) return ctx;
+  const { supabase, userId } = ctx;
 
   const parsed = CriarDespesaSchema.safeParse(camposDoForm(formData));
 
@@ -363,7 +356,7 @@ export async function criarDespesa(
   );
 
   const { error: insertError } = await supabase.from("despesas").insert({
-    usuario_id: user.id,
+    usuario_id: userId,
     data,
     origem: trajeto.origem,
     destino: trajeto.destino,
@@ -400,16 +393,9 @@ export type EditarDespesaState =
 export async function editarDespesa(
   formData: FormData,
 ): Promise<EditarDespesaState> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: "Sessão expirada. Faça login novamente." };
-  }
+  const ctx = await exigirAcesso();
+  if (!ctx.ok) return ctx;
+  const { supabase, userId } = ctx;
 
   const parsed = EditarDespesaSchema.safeParse({
     id: formData.get("id"),
@@ -453,7 +439,7 @@ export async function editarDespesa(
       cliente_id: trajeto.clienteId,
     })
     .eq("id", id)
-    .eq("usuario_id", user.id)
+    .eq("usuario_id", userId)
     .eq("status", "PENDENTE")
     .select("id");
 
@@ -566,16 +552,9 @@ export type ExcluirDespesaState = { ok: true } | { ok: false; error: string };
 export async function excluirDespesa(
   id: string,
 ): Promise<ExcluirDespesaState> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: "Sessão expirada. Faça login novamente." };
-  }
+  const ctx = await exigirAcesso();
+  if (!ctx.ok) return ctx;
+  const { supabase } = ctx;
 
   const parsedId = z.string().uuid().safeParse(id);
   if (!parsedId.success) {

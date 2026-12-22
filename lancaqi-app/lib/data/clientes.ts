@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getUsuarioPerfil } from "@/lib/data/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { Cliente } from "@/lib/types";
 
@@ -35,6 +36,7 @@ function mapClienteFromDb(row: ClienteRow): Cliente {
 }
 
 export async function getClientes(): Promise<Cliente[]> {
+  await getUsuarioPerfil(); // conta pendente não passa daqui
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("clientes")

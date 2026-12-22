@@ -1,8 +1,8 @@
 /**
  * Tipos do domínio LançaQi.
  *
- * Derivados de `_docs/schema.sql` (fonte de verdade do banco):
- *  - `tipo`   → CHECK com 11 valores (deslocamentos + despesas gerais) — MAIÚSCULAS
+ * Derivados de `supabase/migrations/` (fonte de verdade do banco):
+ *  - `tipo`   → CHECK com 12 valores (deslocamentos + despesas gerais) — MAIÚSCULAS
  *  - `status` → CHECK ('PENDENTE' | 'APROVADO' | 'NEGADO' | 'PAGO')
  *  - valores monetários em DECIMAL(10,2) (reais, BRL)
  *
@@ -37,15 +37,27 @@ export type CategoriaDespesa = "DESLOCAMENTO" | "DESPESA";
  * Ciclo de vida da despesa (CHECK em `despesas.status`). O Admin faz o gate de
  * aprovação: `PENDENTE` (aguardando decisão) → `APROVADO` (entra no Fechamento)
  * → `PAGO`; ou `PENDENTE` → `NEGADO` (terminal, com `motivo_negacao`). Ver
- * `_docs/02-Architecture/feature_expense_approval.md`.
+ * `docs/04-guia-do-projeto/01-fluxo-reembolsos.md`.
  */
 export type StatusDespesa = "PENDENTE" | "APROVADO" | "NEGADO" | "PAGO";
+
+/**
+ * Liberação da conta (CHECK em `usuarios.status_acesso`). Todo cadastro nasce
+ * `PENDENTE`; só o admin aprova ou bloqueia.
+ */
+export type StatusAcesso = "PENDENTE" | "APROVADO" | "BLOQUEADO";
 
 export interface Usuario {
   id: string; // uuid (auth.users.id)
   nome: string;
   email: string;
   is_admin: boolean;
+  status_acesso: StatusAcesso;
+}
+
+/** Linha da tela de liberação de contas (`/admin/usuarios`). */
+export interface UsuarioGestao extends Usuario {
+  criado_em: string; // timestamptz (ISO)
 }
 
 export interface Despesa {
@@ -62,7 +74,7 @@ export interface Despesa {
   destino: string;
   tipo: TipoDespesa;
   quantidade_km: number; // 0 quando o tipo não usa KM
-  valor_calculado: number; // recalculado no servidor; aqui é mock
+  valor_calculado: number; // recalculado no servidor e no banco
   /**
    * Valor informado pelo usuário nos tipos de DESPESA (pedágio, hospedagem…).
    * `null` nos deslocamentos, onde o valor é calculado (KM/fixo). Para os tipos

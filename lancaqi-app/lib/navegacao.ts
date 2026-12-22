@@ -16,6 +16,7 @@ import {
   PlusCircle,
   ShieldCheck,
   SlidersHorizontal,
+  UserCheck,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ export const NAV_ADMIN: ItemNavegacao[] = [
   { titulo: "Aprovações", href: "/admin/aprovacoes", icone: ClipboardCheck },
   { titulo: "Auditoria", href: "/admin/auditoria", icone: ShieldCheck },
   { titulo: "Clientes", href: "/admin/clientes", icone: Users },
+  { titulo: "Usuários", href: "/admin/usuarios", icone: UserCheck },
   {
     titulo: "Fechamento Quinzenal",
     href: "/admin/fechamento",
