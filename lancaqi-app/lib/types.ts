@@ -93,6 +93,8 @@ export interface Cliente {
   endereco: string | null;
   cnpj: string | null;
   telefone: string | null;
+  /** Cliente interno da operação: ocultável no resumo do fechamento. */
+  interno: boolean;
   criado_em: string; // timestamptz (ISO)
 }
 
@@ -168,6 +170,6 @@ export interface ResumoFechamentoCliente {
   totalKm: number;
   totalPendente: number;
   quantidadeLancamentos: number;
-  /** Cliente interno (ex.: "Casa", "Hype Tecnologia") — ocultável no resumo. */
+  /** Cliente interno (`clientes.interno`) — ocultável no resumo. */
   interno: boolean;
 }

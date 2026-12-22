@@ -27,7 +27,7 @@ import type { ResumoFechamentoCliente } from "@/lib/types";
 
 /**
  * Resumo das pendentes por cliente com filtro opcional de clientes internos
- * (ex.: "Casa", "Hype Tecnologia"). O toggle apenas ajusta a visão da tela; o
+ * (`clientes.interno`). O toggle apenas ajusta a visão da tela; o
  * total exibido acompanha as linhas visíveis. Client component só por causa do
  * estado do checkbox — os dados chegam prontos do servidor.
  */
@@ -90,7 +90,7 @@ export function ResumoClientesCard({
               htmlFor={checkboxId}
               className="text-xs font-normal text-muted-foreground"
             >
-              Ocultar clientes internos (Casa, Hype Tecnologia)
+              Ocultar clientes internos
             </Label>
           </div>
         )}

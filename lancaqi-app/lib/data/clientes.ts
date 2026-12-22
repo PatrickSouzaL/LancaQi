@@ -4,12 +4,12 @@ import { createClient } from "@/lib/supabase/server";
 import type { Cliente } from "@/lib/types";
 
 /**
- * Leitura de clientes via Supabase. A RLS permite SELECT para qualquer usuário
- * autenticado; a escrita (Server Actions) é restrita a admin. Ordena por nome
+ * Leitura de clientes via Supabase. A RLS permite SELECT só para contas
+ * liberadas; a escrita (Server Actions) é restrita a admin. Ordena por nome
  * para uma listagem previsível.
  */
 
-const CLIENTE_SELECT = "id, nome, endereco, cnpj, telefone, criado_em";
+const CLIENTE_SELECT = "id, nome, endereco, cnpj, telefone, interno, criado_em";
 
 /** Linha crua de `clientes` (tipagem estrita da resposta do PostgREST). */
 interface ClienteRow {
@@ -18,6 +18,7 @@ interface ClienteRow {
   endereco: string | null;
   cnpj: string | null;
   telefone: string | null;
+  interno: boolean;
   criado_em: string;
 }
 
@@ -28,6 +29,7 @@ function mapClienteFromDb(row: ClienteRow): Cliente {
     endereco: row.endereco,
     cnpj: row.cnpj,
     telefone: row.telefone,
+    interno: row.interno,
     criado_em: row.criado_em,
   };
 }

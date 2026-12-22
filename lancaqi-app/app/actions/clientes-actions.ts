@@ -27,6 +27,7 @@ const ClienteSchema = z.object({
   endereco: z.string().trim().max(500, "Endereço muito longo.").optional(),
   cnpj: z.string().trim().max(20, "CNPJ muito longo.").optional(),
   telefone: z.string().trim().max(30, "Telefone muito longo.").optional(),
+  interno: z.boolean(),
 });
 
 /** Normaliza um campo de FormData: string vazia → undefined (vira NULL no banco). */
@@ -42,6 +43,7 @@ function parseCliente(formData: FormData) {
     endereco: campoOpcional(formData.get("endereco")),
     cnpj: campoOpcional(formData.get("cnpj")),
     telefone: campoOpcional(formData.get("telefone")),
+    interno: formData.get("interno") === "true",
   });
 }
 
@@ -62,6 +64,7 @@ function payloadDe(dados: z.infer<typeof ClienteSchema>) {
     endereco: dados.endereco ?? null,
     cnpj: dados.cnpj ?? null,
     telefone: dados.telefone ?? null,
+    interno: dados.interno,
   };
 }
 

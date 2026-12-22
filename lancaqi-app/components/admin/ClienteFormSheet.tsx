@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { criarCliente, editarCliente } from "@/app/actions/clientes-actions";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -55,6 +56,7 @@ export function ClienteFormSheet({
 
   const [aberto, setAberto] = useState(false);
   const [valores, setValores] = useState<Valores>(valoresDe(cliente));
+  const [interno, setInterno] = useState(cliente?.interno ?? false);
   const [erros, setErros] = useState<Erros>({});
   const [salvando, startTransition] = useTransition();
 
@@ -62,6 +64,7 @@ export function ClienteFormSheet({
     // Reset ao abrir (evita estado residual) — feito no handler, não em efeito.
     if (next) {
       setValores(valoresDe(cliente));
+      setInterno(cliente?.interno ?? false);
       setErros({});
     }
     setAberto(next);
@@ -92,6 +95,7 @@ export function ClienteFormSheet({
     fd.set("endereco", valores.endereco.trim());
     fd.set("cnpj", valores.cnpj.trim());
     fd.set("telefone", valores.telefone.trim());
+    fd.set("interno", String(interno));
 
     startTransition(async () => {
       const resultado = editando
@@ -186,6 +190,23 @@ export function ClienteFormSheet({
               placeholder="Opcional"
               className="h-11"
             />
+          </div>
+
+          <div className="flex items-start gap-3">
+            <Checkbox
+              id="interno"
+              checked={interno}
+              onCheckedChange={(estado) => setInterno(estado === true)}
+              aria-describedby="interno-ajuda"
+              className="mt-0.5"
+            />
+            <div className="grid gap-1.5">
+              <Label htmlFor="interno">Cliente interno</Label>
+              <p id="interno-ajuda" className="text-xs text-muted-foreground">
+                Fica oculto por padrão no resumo por cliente e nos relatórios do
+                fechamento.
+              </p>
+            </div>
           </div>
 
           <SheetFooter className="mt-auto px-0">
