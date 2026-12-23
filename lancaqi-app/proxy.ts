@@ -4,7 +4,7 @@ import { updateSession } from "@/lib/supabase/middleware";
 
 /**
  * Proxy (Next 16) — antigo `middleware.ts`. Renova a sessão Supabase e protege
- * as rotas /admin/* e /analista/*. Roda no runtime Node, compatível com
+ * as rotas /admin/*, /analista/*, /onboarding e /convite/*. Roda no runtime Node, compatível com
  * `@supabase/ssr`.
  */
 export async function proxy(request: NextRequest) {

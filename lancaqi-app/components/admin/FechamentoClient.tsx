@@ -35,7 +35,7 @@ import type { Despesa } from "@/lib/types";
  * Consolidação das despesas para pagamento em lote no Fechamento.
  *
  * O total selecionado é somado em tempo real (useMemo) apenas para feedback
- * de UI. No alvo, a marcação roda numa Server Action que valida `is_admin()` e
+ * de UI. No alvo, a marcação roda numa Server Action que valida o papel e
  * processa os uuids server-side — a lista de IDs do cliente nunca é autoritativa
  * (a RLS é a barreira final).
  *

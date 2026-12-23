@@ -32,7 +32,7 @@ export async function GET(request: Request) {
   }
 
   const searchParams = new URL(request.url).searchParams;
-  // `?internos=1` inclui clientes internos (Casa, Hype Tecnologia); por padrão
+  // `?internos=1` inclui clientes internos (`clientes.interno`); por padrão
   // eles ficam de fora, acompanhando o estado inicial do resumo na tela.
   const incluirInternos = searchParams.get("internos") === "1";
   const { consulta, periodo } = periodoFechamento(searchParams.get("periodo"));

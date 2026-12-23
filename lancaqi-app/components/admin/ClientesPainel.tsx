@@ -3,6 +3,7 @@ import { Pencil, PlusCircle, Users } from "lucide-react";
 import { ClienteFormSheet } from "@/components/admin/ClienteFormSheet";
 import { ExcluirClienteButton } from "@/components/admin/ExcluirClienteButton";
 import { EmptyState } from "@/components/analista/EmptyState";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -66,7 +67,14 @@ export function ClientesPainel({ clientes }: { clientes: Cliente[] }) {
             <TableBody>
               {clientes.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell className="font-medium">{c.nome}</TableCell>
+                  <TableCell className="font-medium">
+                    {c.nome}
+                    {c.interno && (
+                      <Badge variant="secondary" className="ml-2">
+                        Interno
+                      </Badge>
+                    )}
+                  </TableCell>
                   <TableCell className="tabular-nums text-muted-foreground">
                     {c.cnpj ?? "—"}
                   </TableCell>

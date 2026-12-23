@@ -6,7 +6,7 @@ import { quinzenaAtual } from "@/lib/periodo";
 /**
  * Aprovações — gate do Admin sobre os lançamentos dos analistas. Lista TODAS as
  * despesas PENDENTES (independente da quinzena), pois a decisão precede o
- * fechamento. Restrito pela RLS `is_admin()` (o layout admin já exige admin).
+ * fechamento. Restrito à gestão da empresa ativa.
  *
  * A virada da quinzena não descarta nem adota nada: o que continua PENDENTE
  * segue nesta fila e, ao ser aprovado, soma no fechamento da quinzena da sua

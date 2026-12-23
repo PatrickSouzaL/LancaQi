@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getUsuarioPerfil } from "@/lib/data/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { ConfiguracoesTaxas } from "@/lib/types";
 
@@ -10,7 +11,7 @@ interface ConfiguracoesTaxasRow {
   taxa_km_carro: number | string;
 }
 
-// Defaults do seed do schema (30 / 0,50 / 1,00) — fallback resiliente.
+// Mesmos padrões de `criar_organizacao()` (30 / 0,50 / 1,00) — fallback resiliente.
 const FALLBACK: ConfiguracoesTaxas = {
   id: 0,
   valor_fixo_escritorio: 30,
@@ -19,20 +20,21 @@ const FALLBACK: ConfiguracoesTaxas = {
 };
 
 /**
- * Lê a linha única de `configuracoes_taxas` (RLS: leitura para autenticados).
+ * Taxas da empresa ativa: uma linha por organização (RLS: leitura para membros).
  * Decimais podem vir como string do PostgREST → normaliza para number.
  */
 export async function getConfiguracoesTaxas(): Promise<ConfiguracoesTaxas> {
+  const { organizacao } = await getUsuarioPerfil();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("configuracoes_taxas")
     .select("id, valor_fixo_escritorio, taxa_km_moto, taxa_km_carro")
-    .limit(1)
+    .eq("organizacao_id", organizacao.id)
     .single();
 
   if (error || !data) {
     console.error(
-      "getConfiguracoesTaxas: falha ao ler taxas; usando fallback do seed.",
+      "getConfiguracoesTaxas: falha ao ler taxas; usando os valores padrão.",
       error?.message,
     );
     return FALLBACK;

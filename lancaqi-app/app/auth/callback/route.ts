@@ -1,68 +1,41 @@
 import { NextResponse } from "next/server";
 
+import { destinoPosLogin } from "@/lib/auth/destino";
+import type { CodigoErroLogin } from "@/lib/auth/mensagens";
+import { lerAcesso } from "@/lib/auth/perfil";
 import { createClient } from "@/lib/supabase/server";
-import { rotaInicialPorPapel } from "@/lib/navegacao";
-import { getCanonicalBaseURL } from "@/lib/url";
+import { resolverBaseURL } from "@/lib/url";
 
 /**
- * Callback OAuth (padrão @supabase/ssr): troca o `code` por uma sessão e
- * roteia pelo PAPEL do usuário no banco (controle de acesso 100% via Supabase).
- *
- * Regra: `usuarios.is_admin === true` → área admin; caso contrário (inclusive
- * nulo, padrão de novos usuários) → área do analista. Um deep-link prévio
- * (`next`, setado pelo proxy) só é honrado se for compatível com a área do
- * papel — evita redirecionar para uma área proibida.
+ * Callback OAuth (padrão @supabase/ssr): troca o `code` por uma sessão e roteia
+ * pelo vínculo no banco: sem empresa, onboarding; com empresa, a área do papel. Um
+ * deep-link prévio (`next`, setado pelo proxy) só é honrado se for um convite ou passar
+ * por `destinoSeguro`.
  */
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  const base = resolverBaseURL(request);
+  const falhar = (codigo: CodigoErroLogin) =>
+    NextResponse.redirect(`${base}/login?error=${codigo}`);
+
   const code = searchParams.get("code");
-  const nextParam = searchParams.get("next") ?? searchParams.get("redirectTo");
-
-  if (code) {
-    const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-
-    if (!error) {
-      // Resolve o destino pelo papel (fetch rápido em `usuarios`).
-      let destino = rotaInicialPorPapel(false);
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user) {
-        const { data } = await supabase
-          .from("usuarios")
-          .select("is_admin")
-          .eq("id", user.id)
-          .single();
-
-        const isAdmin = (data as { is_admin: boolean } | null)?.is_admin ?? false;
-        destino = rotaInicialPorPapel(isAdmin);
-
-        // Honra o deep-link apenas se pertencer à área do papel.
-        const next = nextParam?.startsWith("/") ? nextParam : null;
-        const prefixoArea = isAdmin ? "/admin" : "/analista";
-        if (next && next.startsWith(prefixoArea)) destino = next;
-      }
-
-      // Base do redirect final. Prioridade: URL canônica (env) → host REAL da
-      // requisição (x-forwarded-host) → origem do request. Nunca a URL do
-      // deploy: o redirect TEM que ficar no mesmo host onde o cookie de sessão
-      // acabou de ser gravado, senão o usuário cai deslogado no /login.
-      const canonica = getCanonicalBaseURL();
-      const forwardedHost = request.headers.get("x-forwarded-host");
-      const forwardedProto =
-        request.headers.get("x-forwarded-proto") ?? "https";
-      const base =
-        canonica ??
-        (forwardedHost ? `${forwardedProto}://${forwardedHost}` : origin);
-
-      return NextResponse.redirect(`${base}${destino}`);
-    }
-
-    console.error("Falha ao trocar code por sessão:", error.message);
+  if (!code) {
+    // O Supabase devolve o motivo na query (ex.: cadastros fechados no painel).
+    return falhar(
+      searchParams.get("error_code") === "signup_disabled"
+        ? "cadastro_fechado"
+        : "auth_callback",
+    );
   }
 
-  // Sem code ou com erro → volta ao login sinalizando a falha.
-  return NextResponse.redirect(`${origin}/login?error=auth_callback`);
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error || !data.user) {
+    console.error("Falha ao trocar code por sessão:", error?.message);
+    return falhar("auth_callback");
+  }
+
+  const acesso = await lerAcesso(supabase, data.user.id);
+  const next = searchParams.get("next") ?? searchParams.get("redirectTo");
+  return NextResponse.redirect(`${base}${destinoPosLogin(acesso, next)}`);
 }

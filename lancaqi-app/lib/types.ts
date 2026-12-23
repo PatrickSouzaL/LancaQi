@@ -1,8 +1,8 @@
 /**
  * Tipos do domínio LançaQi.
  *
- * Derivados de `_docs/schema.sql` (fonte de verdade do banco):
- *  - `tipo`   → CHECK com 11 valores (deslocamentos + despesas gerais) — MAIÚSCULAS
+ * Derivados de `supabase/migrations/` (fonte de verdade do banco):
+ *  - `tipo`   → CHECK com 12 valores (deslocamentos + despesas gerais) — MAIÚSCULAS
  *  - `status` → CHECK ('PENDENTE' | 'APROVADO' | 'NEGADO' | 'PAGO')
  *  - valores monetários em DECIMAL(10,2) (reais, BRL)
  *
@@ -37,15 +37,52 @@ export type CategoriaDespesa = "DESLOCAMENTO" | "DESPESA";
  * Ciclo de vida da despesa (CHECK em `despesas.status`). O Admin faz o gate de
  * aprovação: `PENDENTE` (aguardando decisão) → `APROVADO` (entra no Fechamento)
  * → `PAGO`; ou `PENDENTE` → `NEGADO` (terminal, com `motivo_negacao`). Ver
- * `_docs/02-Architecture/feature_expense_approval.md`.
+ * `docs/04-guia-do-projeto/01-fluxo-reembolsos.md`.
  */
 export type StatusDespesa = "PENDENTE" | "APROVADO" | "NEGADO" | "PAGO";
 
-export interface Usuario {
+/** Papel dentro de uma empresa (CHECK em `membros_organizacao.role`). */
+export type PapelOrganizacao = "OWNER" | "ADMIN" | "ANALISTA";
+
+/** Empresa da qual a pessoa é membro ativo, com o papel dela ali. */
+export interface VinculoOrganizacao {
+  id: string; // uuid (organizacoes.id)
+  nome: string;
+  papel: PapelOrganizacao;
+}
+
+/** Perfil básico (tabela `usuarios`), com ou sem empresa. */
+export interface Conta {
   id: string; // uuid (auth.users.id)
   nome: string;
   email: string;
-  is_admin: boolean;
+}
+
+/** Usuário das áreas restritas. */
+export interface Usuario extends Conta {
+  /** Empresa ativa: todo dado lido ou gravado é dela. */
+  organizacao: VinculoOrganizacao;
+  /** Todas as empresas da pessoa; a primeira é a ativa. */
+  organizacoes: VinculoOrganizacao[];
+}
+
+/** Linha da tela de equipe (`/admin/equipe`). */
+export interface Membro {
+  id: string; // uuid (membros_organizacao.id)
+  usuario_id: string;
+  nome: string;
+  email: string;
+  papel: PapelOrganizacao;
+  ativo: boolean;
+  criado_em: string; // timestamptz (ISO)
+}
+
+/** Convite em aberto. O link só existe no momento da criação. */
+export interface ConvitePendente {
+  id: string;
+  email: string;
+  papel: Exclude<PapelOrganizacao, "OWNER">;
+  expira_em: string; // timestamptz (ISO)
 }
 
 export interface Despesa {
@@ -62,7 +99,7 @@ export interface Despesa {
   destino: string;
   tipo: TipoDespesa;
   quantidade_km: number; // 0 quando o tipo não usa KM
-  valor_calculado: number; // recalculado no servidor; aqui é mock
+  valor_calculado: number; // recalculado no servidor e no banco
   /**
    * Valor informado pelo usuário nos tipos de DESPESA (pedágio, hospedagem…).
    * `null` nos deslocamentos, onde o valor é calculado (KM/fixo). Para os tipos
@@ -93,11 +130,13 @@ export interface Cliente {
   endereco: string | null;
   cnpj: string | null;
   telefone: string | null;
+  /** Cliente interno da operação: ocultável no resumo do fechamento. */
+  interno: boolean;
   criado_em: string; // timestamptz (ISO)
 }
 
 /**
- * Tabela single-row `configuracoes_taxas`. Estes três parâmetros governam o
+ * Taxas da empresa: uma linha de `configuracoes_taxas` por organização. Estes três parâmetros governam o
  * recálculo server-side de `valor_calculado`. ESCRITORIO é valor FIXO por dia
  * presencial (não por km) — por isso não cabe a forma `{ tipo, valor_por_km }`.
  */
@@ -168,6 +207,6 @@ export interface ResumoFechamentoCliente {
   totalKm: number;
   totalPendente: number;
   quantidadeLancamentos: number;
-  /** Cliente interno (ex.: "Casa", "Hype Tecnologia") — ocultável no resumo. */
+  /** Cliente interno (`clientes.interno`) — ocultável no resumo. */
   interno: boolean;
 }

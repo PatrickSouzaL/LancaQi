@@ -7,12 +7,12 @@ import { exigirAdmin } from "@/lib/data/guards";
 
 /**
  * Server Actions administrativas. Mesma disciplina de `criarDespesa`:
- * `getUser()` → autorização (`is_admin`) → Zod → operação tipada →
+ * `getUser()` → papel na empresa ativa → Zod → operação tipada →
  * `revalidatePath`. São endpoints POST públicos: NUNCA confiar no cliente.
  *
- * A RLS é a barreira final (policies `is_admin()` em `despesas`/
- * `configuracoes_taxas`); a checagem aqui (`exigirAdmin`) é defesa em
- * profundidade e dá feedback claro em vez de um erro de RLS opaco.
+ * Toda operação filtra ou grava `ctx.organizacaoId`: um id de outra empresa não
+ * encontra linha. A RLS é a barreira final; `exigirAdmin` é defesa em profundidade e dá
+ * feedback claro em vez de um erro de RLS opaco.
  */
 
 export type ActionState =
@@ -35,7 +35,7 @@ function revalidarDespesas() {
 // O Admin decide antes do Fechamento: APROVADO entra na fila de pagamento;
 // NEGADO é terminal e sai do fechamento (com motivo registrado). Cada decisão
 // grava um registro imutável em `despesas_aprovacoes` (trilha de auditoria).
-// Ver `_docs/02-Architecture/feature_expense_approval.md`.
+// Ver `docs/04-guia-do-projeto/01-fluxo-reembolsos.md`.
 
 const IdSchema = z.string().uuid("Identificador inválido.");
 
@@ -67,6 +67,7 @@ export async function aprovarDespesa(id: string): Promise<ActionState> {
       decidido_em: new Date().toISOString(),
     })
     .eq("id", parsed.data)
+    .eq("organizacao_id", ctx.organizacaoId)
     .eq("status", "PENDENTE")
     .select("id");
 
@@ -80,11 +81,12 @@ export async function aprovarDespesa(id: string): Promise<ActionState> {
     return { ok: false, error: "A despesa não está mais pendente." };
   }
 
-  // Trilha de auditoria (a RLS restringe o INSERT a is_admin()).
+  // Trilha de auditoria (a RLS restringe o INSERT à gestão da empresa).
   const { error: logError } = await ctx.supabase
     .from("despesas_aprovacoes")
     .insert({
       despesa_id: parsed.data,
+      organizacao_id: ctx.organizacaoId,
       aprovador_id: ctx.userId,
       acao: "APROVADA",
     });
@@ -123,6 +125,7 @@ export async function negarDespesa(
       decidido_em: new Date().toISOString(),
     })
     .eq("id", parsed.data.id)
+    .eq("organizacao_id", ctx.organizacaoId)
     .eq("status", "PENDENTE")
     .select("id");
 
@@ -140,6 +143,7 @@ export async function negarDespesa(
     .from("despesas_aprovacoes")
     .insert({
       despesa_id: parsed.data.id,
+      organizacao_id: ctx.organizacaoId,
       aprovador_id: ctx.userId,
       acao: "NEGADA",
       motivo: parsed.data.motivo,
@@ -167,6 +171,7 @@ export async function reverterAprovacao(id: string): Promise<ActionState> {
     .from("despesas")
     .update({ status: "PENDENTE", aprovador_id: null, decidido_em: null })
     .eq("id", parsed.data)
+    .eq("organizacao_id", ctx.organizacaoId)
     .eq("status", "APROVADO")
     .select("id");
 
@@ -187,6 +192,7 @@ export async function reverterAprovacao(id: string): Promise<ActionState> {
     .from("despesas_aprovacoes")
     .insert({
       despesa_id: parsed.data,
+      organizacao_id: ctx.organizacaoId,
       aprovador_id: ctx.userId,
       acao: "REVERTIDA",
     });
@@ -230,12 +236,13 @@ export async function marcarLotePago(
 
   // Os ids do cliente NÃO são autoritativos: o filtro `status='APROVADO'`
   // garante que só despesas aprovadas (que passaram pelo gate) sejam pagas; a
-  // RLS `is_admin()` é a barreira final. `select()` devolve as linhas
+  // RLS é a barreira final. `select()` devolve as linhas
   // efetivamente afetadas para contagem real.
   const { data, error } = await ctx.supabase
     .from("despesas")
     .update({ status: "PAGO" })
     .in("id", parsed.data)
+    .eq("organizacao_id", ctx.organizacaoId)
     .eq("status", "APROVADO")
     .select("id");
 
@@ -277,6 +284,7 @@ export async function aprovarLote(ids: string[]): Promise<MarcarLoteState> {
       decidido_em: agora,
     })
     .in("id", parsed.data)
+    .eq("organizacao_id", ctx.organizacaoId)
     .eq("status", "PENDENTE")
     .select("id");
 
@@ -292,6 +300,7 @@ export async function aprovarLote(ids: string[]): Promise<MarcarLoteState> {
       .insert(
         aprovadas.map((d) => ({
           despesa_id: d.id,
+          organizacao_id: ctx.organizacaoId,
           aprovador_id: ctx.userId,
           acao: "APROVADA" as const,
         })),
@@ -309,7 +318,7 @@ export async function aprovarLote(ids: string[]): Promise<MarcarLoteState> {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Salvar as taxas de reembolso (UPDATE na linha única; nunca INSERT)
+// 3. Salvar as taxas de reembolso (UPDATE na linha da empresa; nunca INSERT)
 // ---------------------------------------------------------------------------
 
 const TaxasSchema = z.object({
@@ -352,30 +361,15 @@ export async function salvarTaxas(
     return { ok: false, error: "Verifique os valores informados.", fieldErrors };
   }
 
-  // Tabela single-row: descobrimos o id da linha existente e atualizamos por
-  // ele — jamais INSERT (mantém a unicidade garantida pelo schema).
-  const { data: existente, error: leituraError } = await ctx.supabase
-    .from("configuracoes_taxas")
-    .select("id")
-    .limit(1)
-    .single();
-
-  const linha = existente as { id: number } | null;
-  if (leituraError || !linha) {
-    console.error(
-      "salvarTaxas: linha de configuracoes_taxas não encontrada.",
-      leituraError?.message,
-    );
-    return { ok: false, error: "Não foi possível localizar as taxas vigentes." };
-  }
-
-  const { error: updateError } = await ctx.supabase
+  // Uma linha por empresa, criada junto com ela: aqui só UPDATE.
+  const { data, error } = await ctx.supabase
     .from("configuracoes_taxas")
     .update(parsed.data)
-    .eq("id", linha.id);
+    .eq("organizacao_id", ctx.organizacaoId)
+    .select("id");
 
-  if (updateError) {
-    console.error("salvarTaxas: falha no UPDATE.", updateError.message);
+  if (error || !data?.length) {
+    console.error("salvarTaxas: falha no UPDATE.", error?.message ?? "sem linha");
     return { ok: false, error: "Não foi possível salvar as configurações." };
   }
 

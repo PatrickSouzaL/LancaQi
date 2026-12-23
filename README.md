@@ -1,98 +1,179 @@
-# LançaQi — Gestão de Deslocamentos
+# LançaQi
 
-Sistema corporativo interno para **gestão e reembolso de deslocamentos** em modelo de trabalho híbrido. Cada analista lança suas despesas de deslocamento; o administrador audita, aprova e fecha os pagamentos a cada quinzena.
+**Reembolso de despesas e deslocamentos, do lançamento ao fechamento quinzenal.**
 
-O projeto foi construído sobre **Next.js 16 (App Router + React Server Components)** e **Supabase (PostgreSQL + Auth + Row Level Security)**, com foco em uma arquitetura **server-first** e um modelo de segurança **Zero Trust** para todo cálculo financeiro.
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Postgres_+_RLS-3FCF8E?logo=supabase&logoColor=white)
 
----
+## O problema
 
-## ✨ Funcionalidades
+Equipes que atendem clientes em campo acumulam quilometragem, pedágios, almoços e hospedagens. Quando o controle
+vive em planilhas e mensagens, o valor depende de quem preencheu, a aprovação não deixa rastro e o fechamento
+vira conferência manual.
 
-### Perfil Analista
-- **Lançamento de despesas** com prévia de reembolso em tempo real.
-- **Histórico** dos próprios lançamentos, com edição/exclusão permitidas apenas enquanto a despesa está `PENDENTE`.
-- **Dashboard pessoal** com indicadores do período.
-- Comboboxes de busca para origem e clientes.
+## A solução
 
-### Perfil Administrador
-- **Dashboard** com métricas agregadas da quinzena (total gasto, KM rodado, pendências, analistas ativos) e gráficos de distribuição por tipo e evolução diária.
-- **Auditoria** de todas as despesas, com filtros por analista, cliente e tipo, painel de detalhes e aprovação individual.
-- **Fechamento Quinzenal**: consolidação das despesas pendentes da quinzena vigente para pagamento em lote.
-- **Cadastro de Clientes**.
-- **Configuração de Taxas**: parâmetros que governam o cálculo automático dos reembolsos.
-- **Exportação de relatórios em CSV** (auditoria e fechamento), gerada no servidor respeitando as permissões.
+O LançaQi concentra esse ciclo em um só lugar. Cada empresa tem seu espaço isolado: quem cria convida a equipe. O analista lança a despesa em poucos campos, o servidor calcula o
+valor pelas taxas vigentes, o administrador aprova ou nega com motivo, e a quinzena fecha com relatórios prontos.
 
----
+```mermaid
+flowchart LR
+  V(["Visitante"]) --> L["Landing<br/><i>Fase 3</i>"]
+  L --> A{"Autenticação"}
+  A -->|"Microsoft, Google,<br/>GitHub ou e-mail"| W{"Tem<br/>empresa?"}
+  W -->|"Não"| X["Cria a empresa ou<br/>aceita um convite"]
+  X --> P
+  W -->|"Sim"| P{"Papel na<br/>empresa"}
+  P -->|"Analista"| N["Lança despesas<br/>e acompanha status"]
+  P -->|"Admin"| G["Convida a equipe"]
+  P -->|"Admin"| Q["Fila de aprovação"]
+  N --> Q
+  Q -->|"Aprova"| F["Fechamento quinzenal"]
+  Q -->|"Nega com motivo"| N
+  P -->|"Admin"| U["Auditoria"]
+  F --> E["CSV, XLSX e PDF"]
+  U --> C["CSV"]
+```
 
-## 🧮 Regras de cálculo
+Itens marcados com fase ainda não estão disponíveis.
 
-O valor de cada deslocamento é calculado a partir de três tipos:
+## Funcionalidades
 
-| Tipo | Regra de cálculo |
-|------|------------------|
-| **Escritório** | Valor fixo por dia presencial |
-| **Moto** | `quantidade_km × taxa_km_moto` |
-| **Carro** | `quantidade_km × taxa_km_carro` |
+### Disponíveis hoje
 
-As tarifas ficam centralizadas em uma configuração editável pelo administrador, e o **valor real é sempre recalculado no servidor** — o navegador nunca é a fonte de verdade do valor financeiro.
+**Acesso**
+- Login com Google, GitHub, e-mail e senha, e Microsoft sob feature flag
+- Cadastro com confirmação de e-mail e recuperação de senha
 
----
+**Empresas e equipe**
+- Qualquer pessoa cria sua empresa e começa a usar
+- Convite por link pessoal, com papel, validade de 7 dias e uso único
+- Papéis de proprietário, administrador e analista, por empresa
+- Desativação de membros sem perder o histórico
+- Uma conta em várias empresas, com troca pelo menu
 
-## 🔐 Segurança
+**Analista**
+- Lançamento de 12 tipos de despesa, com prévia do valor em tempo real
+- Histórico próprio, com edição e exclusão enquanto a despesa está pendente
+- Dashboard pessoal com totais da quinzena
 
-A segurança é tratada em camadas (defesa em profundidade):
+**Administrador**
+- Dashboard com indicadores, gráficos e filtro de período
+- Aprovação individual ou em lote, negação com motivo e reversão
+- Auditoria com filtros por analista, cliente, tipo e período
+- Fechamento quinzenal com resumo por analista e por cliente e pagamento em lote
+- Exports em CSV, XLSX (uma aba por analista ou cliente) e PDF
+- Cadastro de clientes e configuração de taxas
 
-1. **Validação de entrada com Zod** nas Server Actions (tipo, formato e limites).
-2. **Recálculo server-side** do valor: qualquer valor enviado pelo cliente é ignorado; a tarifa é lida do banco no momento da operação.
-3. **Row Level Security (RLS)** no PostgreSQL como barreira final:
-   - Cada analista só acessa as próprias despesas (`auth.uid() = usuario_id`).
-   - O administrador recebe acesso ampliado via função `is_admin()`.
-   - Despesas já `PAGO` tornam-se imutáveis para o analista, protegendo o fechamento.
-4. **Constraints de schema** (`CHECK`, `NOT NULL`, `decimal(10,2)`) garantindo integridade e precisão monetária.
+### Planejadas
 
-A autorização é feita por flag booleana (`is_admin`) sincronizada com o Supabase Auth via trigger no banco — e protegida no servidor, nunca apenas escondendo itens de menu.
+| Fase | Entrega |
+| --- | --- |
+| **3** | Landing page pública com animações de scroll discretas |
 
----
+## Como o valor é calculado
 
-## 🛠️ Stack Técnica
+| Tipo | Regra |
+| --- | --- |
+| Escritório | Valor fixo por dia presencial |
+| Moto e Carro | Quilometragem × taxa do veículo |
+| Demais despesas | Valor declarado, com descrição obrigatória |
+
+O navegador mostra só uma prévia. O valor gravado é refeito no servidor e conferido por um trigger no PostgreSQL.
+
+## Engenharia e segurança
+
+- **Server-first:** leitura em Server Components, escrita em Server Actions validadas com Zod v4.
+- **Sessão centralizada:** `proxy.ts` renova a sessão do Supabase e protege as áreas restritas.
+- **Autorização em camadas:** proxy, layout, guarda em cada leitura e operação, e RLS no PostgreSQL.
+- **Isolamento entre empresas:** toda linha pertence a uma empresa, com RLS por vínculo e chaves compostas que recusam
+  referência cruzada. Há [testes de isolamento](lancaqi-app/supabase/tests/tenant.test.mjs).
+- **Convites seguros:** o banco guarda só o hash do token, e o convite só serve ao e-mail convidado.
+- **Banco que se defende sozinho:** policies e triggers impedem valor, status ou autoria forjados mesmo em chamada direta
+  à API, com [testes por papel](lancaqi-app/supabase/tests/rls.test.mjs).
+- **Autenticação sem vazamento:** respostas iguais para conta existente ou não, redirects só para rotas internas.
+- **Transições de estado seguras:** cada mudança confere o status de origem, o que evita decisão duplicada.
+- **Trilha de decisões:** aprovação, negação e reversão registram autor e data.
+- **Riscos documentados:** o [threat model](docs/02-seguranca/threat-model.md) separa o que está mitigado do que
+  está aberto.
+- **Governança multiagente:** [`AGENTS.md`](AGENTS.md) define papéis e limites para agentes de IA, com
+  [agentes](.claude/agents) e [skills](.claude/skills) carregados sob demanda.
+
+## Stack
 
 | Camada | Tecnologia |
-|--------|------------|
-| Framework | Next.js 16 (App Router, React Server Components, Server Actions) |
-| Linguagem | TypeScript |
-| UI | React 19 |
-| Estilização | Tailwind CSS v4 |
-| Componentes | shadcn/ui + Radix UI |
-| Ícones | Lucide React |
-| Gráficos | Recharts |
-| Datas | date-fns |
-| Validação | Zod |
-| Backend / Auth / DB | Supabase (PostgreSQL, Auth, RLS) |
-| Notificações | Sonner |
+| --- | --- |
+| Framework | Next.js 16 (App Router), React 19, TypeScript |
+| Interface | Tailwind CSS v4, shadcn/ui, Radix UI, Lucide, Recharts |
+| Dados e autenticação | Supabase (PostgreSQL, Auth, RLS) |
+| Validação | Zod v4 |
+| Relatórios | ExcelJS, PDFKit |
 
----
+## Rodando localmente
 
-## 🏗️ Arquitetura
+Requisitos: Node.js 20.9 ou superior, npm e um projeto Supabase.
 
-- **Server-first**: leituras feitas em Server Components; mutações via **Server Actions** com validação e recálculo no servidor.
-- **Roteamento por papel**: após o login, o usuário é direcionado para a área de Admin ou de Analista conforme `usuarios.is_admin`.
-- **Camada de dados isolada** em `lib/data/*`, com *mappers* que traduzem os valores do banco (ex.: tipos/status em maiúsculas) para o front-end.
-- **Casca (shell) estável**: sidebar e header isolam a renderização da área de conteúdo de cada feature.
-
-```
-app/
-├── (admin)/admin/        # Dashboard, Auditoria, Fechamento, Clientes, Configurações
-├── (analista)/analista/  # Dashboard, Lançamento, Histórico
-├── actions/              # Server Actions (auth, despesas, clientes, configurações)
-├── auth/callback/        # Troca de código OAuth por sessão
-└── login/
-components/               # UI (shadcn/ui) + componentes de domínio
-lib/
-├── data/                 # Camada de acesso a dados (Supabase)
-├── supabase/             # Clientes (browser/server) e middleware de sessão
-└── calculo.ts            # Prévia de cálculo (UX)
+```bash
+git clone https://github.com/PatrickSouzaL/LancaQi.git
+cd LancaQi/lancaqi-app
+npm ci
+cp .env.example .env.local   # ajuste conforme a tabela abaixo
+npm run dev
 ```
 
-## 📄 Licença
+O banco precisa das migrations; a empresa é criada no primeiro acesso. O passo a passo está em
+[Ambiente local e deploy](docs/03-runbooks/ambiente-local-e-deploy.md).
+
+### Variáveis de ambiente
+
+| Variável | Obrigatória | Descrição |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Sim | URL do projeto Supabase |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sim | Chave anônima; pública e limitada pela RLS |
+| `NEXT_PUBLIC_SITE_URL` | Em produção | URL canônica, base dos redirects de autenticação |
+| `NEXT_PUBLIC_AUTH_AZURE_ENABLED` | Não | `true` mostra o login Microsoft |
+
+Credenciais dos provedores OAuth ficam no painel do Supabase, não no app.
+
+### Scripts
+
+| Comando | Ação |
+| --- | --- |
+| `npm run dev` | Servidor de desenvolvimento |
+| `npm run lint` | ESLint |
+| `npx tsc --noEmit` | Checagem de tipos |
+| `npm run build` | Build de produção |
+
+## Estrutura
+
+```text
+.
+├── AGENTS.md, CLAUDE.md    Governança e contexto para agentes de IA
+├── .claude/                Agentes e skills
+├── docs/                   Vault de documentação (Obsidian)
+└── lancaqi-app/
+    ├── app/                Rotas, Server Actions e Route Handlers
+    ├── components/         UI base e componentes de domínio
+    ├── lib/                Acesso a dados, regras e geração de relatórios
+    ├── supabase/           Migrations e testes de RLS
+    └── proxy.ts            Sessão e proteção de rotas
+```
+
+## Documentação
+
+| Tema | Documento |
+| --- | --- |
+| Começo | [Índice do vault](docs/04-guia-do-projeto/00-indice.md) |
+| Negócio | [Fluxo de reembolsos](docs/04-guia-do-projeto/01-fluxo-reembolsos.md) |
+| Arquitetura | [Visão geral](docs/01-arquitetura/visao-geral.md) · [Mapa de arquivos](docs/01-arquitetura/mapa-de-arquivos.md) · [Banco e RLS](docs/01-arquitetura/banco-e-rls.md) |
+| Decisões | [ADR-001: autenticação](docs/01-arquitetura/adrs/ADR-001-auth-multi-provider.md) · [ADR-002: landing page](docs/01-arquitetura/adrs/ADR-002-landing-page-rotas.md) · [ADR-003: multi-tenant](docs/01-arquitetura/adrs/ADR-003-multi-tenant.md) |
+| Segurança | [Threat model](docs/02-seguranca/threat-model.md) |
+| Operação | [Ambiente e deploy](docs/03-runbooks/ambiente-local-e-deploy.md) · [Autenticação nos portais](docs/03-runbooks/auth-multi-provider.md) |
+| Andamento | [Estado](docs/00-orquestracao/STATE.md) · [Backlog](docs/00-orquestracao/BACKLOG.md) · [Fila HITL](docs/00-orquestracao/HITL-QUEUE.md) · [Sessões](docs/00-orquestracao/SESSION-LOG.md) |
+
+## Licença
 
 © 2026 [Patrick Souza](https://github.com/PatrickSouzaL). Todos os direitos reservados.

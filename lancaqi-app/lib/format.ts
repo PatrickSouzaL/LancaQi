@@ -28,6 +28,15 @@ export function formatarData(iso: string): string {
   return `${dia}/${mes}/${ano}`;
 }
 
+/** Dia de um timestamp no fuso da operação: "2025-06-16T01:00Z" → "15/06/2025". */
+export function formatarDiaDe(timestamp: string): string {
+  return formatarData(
+    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(
+      new Date(timestamp),
+    ),
+  );
+}
+
 const LABEL_TIPO: Record<TipoDespesa, string> = {
   ESCRITORIO: "Escritório",
   MOTO: "Moto",

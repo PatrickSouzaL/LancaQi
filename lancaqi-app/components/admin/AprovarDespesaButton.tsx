@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 
 /**
  * Aprova uma despesa (status PENDENTE → APROVADO) com confirmação. Autorização
- * real na RLS (`is_admin()`); a action `aprovarDespesa` só transiciona pendentes
+ * real na RLS; a action `aprovarDespesa` só transiciona pendentes
  * e registra a decisão na trilha de auditoria. O diálogo só fecha após a
  * conclusão (spinner no botão durante a transição). Aprovar libera a despesa
  * para o Fechamento Quinzenal; o pagamento em si acontece lá.

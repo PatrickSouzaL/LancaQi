@@ -10,8 +10,8 @@ import { requireAdmin } from "@/lib/data/auth";
  * interatividade (colapsar sidebar, rota ativa, dropdown) vive nos componentes
  * folha marcados com "use client" — o layout em si não precisa do diretivo.
  *
- * Guarda de servidor: `requireAdmin()` valida a sessão e o privilégio
- * `is_admin` no banco (camada segura, além do proxy otimista). Não-admins são
+ * Guarda de servidor: `requireAdmin()` valida a sessão e o papel na empresa
+ * ativa (camada segura, além do proxy otimista). Analistas são
  * redirecionados; sem sessão, vão para /login.
  */
 export default async function AdminLayout({

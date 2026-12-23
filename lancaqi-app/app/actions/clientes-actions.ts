@@ -7,9 +7,9 @@ import { exigirAdmin } from "@/lib/data/guards";
 
 /**
  * Server Actions de Clientes (CRUD). Mesma disciplina das demais ações admin:
- * `exigirAdmin()` (getUser + is_admin) → Zod → operação tipada →
- * `revalidatePath`. A RLS (policy "modificacao apenas para administradores") é
- * a barreira final; a checagem aqui é defesa em profundidade e dá feedback claro.
+ * `exigirAdmin()` (getUser + papel na empresa ativa) → Zod → operação tipada →
+ * `revalidatePath`. A RLS é a barreira final; a checagem aqui é defesa em profundidade
+ * e dá feedback claro.
  */
 
 export type ClienteState =
@@ -27,6 +27,7 @@ const ClienteSchema = z.object({
   endereco: z.string().trim().max(500, "Endereço muito longo.").optional(),
   cnpj: z.string().trim().max(20, "CNPJ muito longo.").optional(),
   telefone: z.string().trim().max(30, "Telefone muito longo.").optional(),
+  interno: z.boolean(),
 });
 
 /** Normaliza um campo de FormData: string vazia → undefined (vira NULL no banco). */
@@ -42,6 +43,7 @@ function parseCliente(formData: FormData) {
     endereco: campoOpcional(formData.get("endereco")),
     cnpj: campoOpcional(formData.get("cnpj")),
     telefone: campoOpcional(formData.get("telefone")),
+    interno: formData.get("interno") === "true",
   });
 }
 
@@ -62,6 +64,7 @@ function payloadDe(dados: z.infer<typeof ClienteSchema>) {
     endereco: dados.endereco ?? null,
     cnpj: dados.cnpj ?? null,
     telefone: dados.telefone ?? null,
+    interno: dados.interno,
   };
 }
 
@@ -84,7 +87,7 @@ export async function criarCliente(formData: FormData): Promise<ClienteState> {
 
   const { error } = await ctx.supabase
     .from("clientes")
-    .insert(payloadDe(parsed.data));
+    .insert({ ...payloadDe(parsed.data), organizacao_id: ctx.organizacaoId });
 
   if (error) {
     console.error("criarCliente: falha no INSERT.", error.message);
@@ -121,6 +124,7 @@ export async function editarCliente(formData: FormData): Promise<ClienteState> {
     .from("clientes")
     .update(payloadDe(parsed.data))
     .eq("id", id.data)
+    .eq("organizacao_id", ctx.organizacaoId)
     .select("id");
 
   if (error) {
@@ -155,6 +159,7 @@ export async function excluirCliente(
     .from("clientes")
     .delete()
     .eq("id", parsedId.data)
+    .eq("organizacao_id", ctx.organizacaoId)
     .select("id");
 
   if (error) {

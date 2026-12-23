@@ -22,8 +22,8 @@ import {
   usaTrajetoTexto,
   usaValorDeclarado,
 } from "@/lib/despesas-tipos";
-import { createClient } from "@/lib/supabase/server";
-import { exigirAdmin } from "@/lib/data/guards";
+import type { createClient } from "@/lib/supabase/server";
+import { exigirAcesso, exigirAdmin } from "@/lib/data/guards";
 import type { ConfiguracoesTaxas, TipoDespesa } from "@/lib/types";
 
 /**
@@ -188,14 +188,15 @@ function fieldErrorsDe(error: z.ZodError): Record<string, string> {
   return fieldErrors;
 }
 
-/** Lê a tarifa vigente (linha única) e normaliza os decimais para number. */
+/** Lê a tarifa vigente da empresa e normaliza os decimais para number. */
 async function lerTaxas(
   supabase: SupabaseServerClient,
+  organizacaoId: string,
 ): Promise<ConfiguracoesTaxas | null> {
   const { data, error } = await supabase
     .from("configuracoes_taxas")
     .select("id, valor_fixo_escritorio, taxa_km_moto, taxa_km_carro")
-    .limit(1)
+    .eq("organizacao_id", organizacaoId)
     .single();
 
   const row = data as ConfiguracoesTaxasRow | null;
@@ -225,11 +226,12 @@ type Trajeto =
  *    texto livre; `cliente_id` é opcional e independente.
  *  - Demais tipos: sem trajeto; apenas `cliente_id` quando o tipo o permite.
  *
- * Qualquer id de cliente informado é validado contra `clientes` (defesa em
- * profundidade além da FK).
+ * Qualquer id de cliente informado é validado contra os clientes da empresa ativa
+ * (defesa em profundidade além da FK composta).
  */
 async function resolverTrajeto(
   supabase: SupabaseServerClient,
+  organizacaoId: string,
   dados: DespesaCampos,
 ): Promise<Trajeto> {
   const { tipo } = dados;
@@ -248,6 +250,7 @@ async function resolverTrajeto(
     const { data, error } = await supabase
       .from("clientes")
       .select("id, nome")
+      .eq("organizacao_id", organizacaoId)
       .in("id", [...ids]);
 
     if (error) {
@@ -308,6 +311,7 @@ function derivarValores(dados: DespesaCampos, taxas: ConfiguracoesTaxas) {
 function revalidarListagens() {
   revalidatePath("/analista/historico");
   revalidatePath("/analista/dashboard");
+  revalidatePath("/admin/aprovacoes");
   revalidatePath("/admin/auditoria");
   revalidatePath("/admin/dashboard");
   revalidatePath("/admin/fechamento");
@@ -319,23 +323,15 @@ function revalidarListagens() {
 
 /**
  * Cria uma nova despesa. Zero Trust: `valor_calculado` é refeito no servidor;
- * `usuario_id` vem da sessão; origem/destino são os nomes oficiais dos clientes
+ * `usuario_id` e a empresa vêm da sessão; origem/destino são os nomes oficiais dos clientes
  * selecionados. A RLS rejeita escrita fora de `auth.uid() = usuario_id`.
  */
 export async function criarDespesa(
   formData: FormData,
 ): Promise<CriarDespesaState> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    console.error("criarDespesa: usuário não autenticado.", authError?.message);
-    return { ok: false, error: "Sessão expirada. Faça login novamente." };
-  }
+  const ctx = await exigirAcesso();
+  if (!ctx.ok) return ctx;
+  const { supabase, userId, organizacaoId } = ctx;
 
   const parsed = CriarDespesaSchema.safeParse(camposDoForm(formData));
 
@@ -349,12 +345,12 @@ export async function criarDespesa(
 
   const { data, tipo } = parsed.data;
 
-  const taxas = await lerTaxas(supabase);
+  const taxas = await lerTaxas(supabase, organizacaoId);
   if (!taxas) {
     return { ok: false, error: "Não foi possível obter as taxas vigentes." };
   }
 
-  const trajeto = await resolverTrajeto(supabase, parsed.data);
+  const trajeto = await resolverTrajeto(supabase, organizacaoId, parsed.data);
   if (!trajeto.ok) return { ok: false, error: trajeto.error };
 
   const { km, valorDeclarado, valorCalculado, descricao } = derivarValores(
@@ -363,7 +359,8 @@ export async function criarDespesa(
   );
 
   const { error: insertError } = await supabase.from("despesas").insert({
-    usuario_id: user.id,
+    organizacao_id: organizacaoId,
+    usuario_id: userId,
     data,
     origem: trajeto.origem,
     destino: trajeto.destino,
@@ -400,16 +397,9 @@ export type EditarDespesaState =
 export async function editarDespesa(
   formData: FormData,
 ): Promise<EditarDespesaState> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: "Sessão expirada. Faça login novamente." };
-  }
+  const ctx = await exigirAcesso();
+  if (!ctx.ok) return ctx;
+  const { supabase, userId, organizacaoId } = ctx;
 
   const parsed = EditarDespesaSchema.safeParse({
     id: formData.get("id"),
@@ -426,12 +416,12 @@ export async function editarDespesa(
 
   const { id, data, tipo } = parsed.data;
 
-  const taxas = await lerTaxas(supabase);
+  const taxas = await lerTaxas(supabase, organizacaoId);
   if (!taxas) {
     return { ok: false, error: "Não foi possível obter as taxas vigentes." };
   }
 
-  const trajeto = await resolverTrajeto(supabase, parsed.data);
+  const trajeto = await resolverTrajeto(supabase, organizacaoId, parsed.data);
   if (!trajeto.ok) return { ok: false, error: trajeto.error };
 
   const { km, valorDeclarado, valorCalculado, descricao } = derivarValores(
@@ -453,7 +443,8 @@ export async function editarDespesa(
       cliente_id: trajeto.clienteId,
     })
     .eq("id", id)
-    .eq("usuario_id", user.id)
+    .eq("organizacao_id", organizacaoId)
+    .eq("usuario_id", userId)
     .eq("status", "PENDENTE")
     .select("id");
 
@@ -481,14 +472,14 @@ export async function editarDespesa(
  * Edição administrativa de despesa. Diferente de `editarDespesa`, NÃO filtra por
  * `usuario_id` (o admin pode editar o lançamento de qualquer analista), mas
  * mantém `status = 'PENDENTE'` — despesas pagas são imutáveis. O `usuario_id`
- * da linha NÃO é alterado. Autorização: `exigirAdmin` + RLS (`is_admin()`).
+ * da linha NÃO é alterado. Autorização: `exigirAdmin` + RLS.
  */
 export async function editarDespesaAdmin(
   formData: FormData,
 ): Promise<EditarDespesaState> {
   const ctx = await exigirAdmin();
   if (!ctx.ok) return ctx;
-  const { supabase } = ctx;
+  const { supabase, organizacaoId } = ctx;
 
   const parsed = EditarDespesaSchema.safeParse({
     id: formData.get("id"),
@@ -505,12 +496,12 @@ export async function editarDespesaAdmin(
 
   const { id, data, tipo } = parsed.data;
 
-  const taxas = await lerTaxas(supabase);
+  const taxas = await lerTaxas(supabase, organizacaoId);
   if (!taxas) {
     return { ok: false, error: "Não foi possível obter as taxas vigentes." };
   }
 
-  const trajeto = await resolverTrajeto(supabase, parsed.data);
+  const trajeto = await resolverTrajeto(supabase, organizacaoId, parsed.data);
   if (!trajeto.ok) return { ok: false, error: trajeto.error };
 
   const { km, valorDeclarado, valorCalculado, descricao } = derivarValores(
@@ -532,6 +523,7 @@ export async function editarDespesaAdmin(
       cliente_id: trajeto.clienteId,
     })
     .eq("id", id)
+    .eq("organizacao_id", organizacaoId)
     .eq("status", "PENDENTE")
     .select("id");
 
@@ -552,7 +544,7 @@ export async function editarDespesaAdmin(
 }
 
 // ---------------------------------------------------------------------------
-// Excluir despesa (analista: a própria enquanto PENDENTE; admin: qualquer uma)
+// Excluir despesa (analista: a própria enquanto PENDENTE; gestor: qualquer uma da empresa)
 // ---------------------------------------------------------------------------
 
 export type ExcluirDespesaState = { ok: true } | { ok: false; error: string };
@@ -560,22 +552,15 @@ export type ExcluirDespesaState = { ok: true } | { ok: false; error: string };
 /**
  * Exclui uma despesa. A autorização efetiva é da RLS:
  *  - analista: DELETE só da própria e enquanto `PENDENTE`;
- *  - admin (`is_admin()`): DELETE de qualquer uma.
+ *  - gestor: DELETE de qualquer uma da empresa.
  * Aqui validamos apenas o formato do id e damos feedback claro.
  */
 export async function excluirDespesa(
   id: string,
 ): Promise<ExcluirDespesaState> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: "Sessão expirada. Faça login novamente." };
-  }
+  const ctx = await exigirAcesso();
+  if (!ctx.ok) return ctx;
+  const { supabase, organizacaoId } = ctx;
 
   const parsedId = z.string().uuid().safeParse(id);
   if (!parsedId.success) {
@@ -586,6 +571,7 @@ export async function excluirDespesa(
     .from("despesas")
     .delete()
     .eq("id", parsedId.data)
+    .eq("organizacao_id", organizacaoId)
     .select("id");
 
   if (error) {
