@@ -124,9 +124,13 @@ Todos usam `responderExport()`, de `lib/exportacao.ts`, e exigem `empresa`, o id
 ## Banco e configuração
 
 - `supabase/migrations/`: schema inicial, quatro migrations da Fase 2 e a multi-tenant ([[01-arquitetura/banco-e-rls|lista]]).
-- `supabase/tests/`: testes de RLS, integridade, isolamento e paridade do cálculo (`apoio.mjs` é o suporte).
+- `supabase/tests/`: testes de RLS, integridade, isolamento e paridade do cálculo (`apoio.mjs` é o suporte; `base.mjs`, a parte comum
+  com os testes de navegador).
+- `e2e/`: testes de navegador, um `*.spec.ts` por área. `base.ts` tem as fixtures; `cenario.ts`, o seed fictício; `telas.ts`, a lista
+  de telas que os testes de layout e de acessibilidade percorrem. **Tela nova entra nela.**
+- `e2e/ambiente/`: sobe PostgreSQL, PostgREST, Auth simulado e app. Ver [[01-arquitetura/adrs/ADR-005-testes-de-navegador|ADR-005]].
 - `tests/`: testes de unidade e `http.test.mjs`; `alias.mjs` resolve `@/` e os módulos do Next no `node:test`.
 - `.github/workflows/ci.yml` e `.github/scripts/higiene.sh`, na raiz do repositório: CI e checagem de segredos e autoria.
-- `next.config.ts`: cabeçalhos de segurança.
+- `next.config.ts`: cabeçalhos de segurança. `playwright.config.ts`: execução dos testes de navegador.
 - `package-lock.json` + `.npmrc` (`legacy-peer-deps`, por causa do `react-day-picker` 8 com React 19).
 - `.env.example`: as quatro variáveis lidas pelo app. Ver [[03-runbooks/ambiente-local-e-deploy|Ambiente e deploy]].

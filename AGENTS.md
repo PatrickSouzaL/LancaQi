@@ -13,7 +13,7 @@ Modelo **AI-first**, **executor-first** e **secure by design**. Vale para qualqu
   `membros_organizacao`. Decisão: `docs/01-arquitetura/adrs/ADR-003-multi-tenant.md`.
 - **Banco:** Supabase PostgreSQL + Auth + RLS. Schema em `lancaqi-app/supabase/migrations/`.
 - **Exports:** Route Handlers em `/admin/auditoria/export` (CSV) e `/admin/fechamento/export/*` (CSV, XLSX, PDF).
-- **Qualidade:** `npm test`, `npm run test:db`, `npm run test:http` e CI em `.github/workflows/ci.yml`.
+- **Qualidade:** `npm test`, `npm run test:db`, `npm run test:http`, `npm run test:e2e` e CI em `.github/workflows/ci.yml`.
 
 Detalhes: `docs/01-arquitetura/visao-geral.md`.
 
@@ -71,7 +71,7 @@ realmente independente.
 2. **Plano rápido:** escopo, arquivos afetados, riscos.
 3. **Implementação completa + hardening:** validação, autorização e erros já na primeira versão.
 4. **Validação automática:** `lint`, `tsc --noEmit`, `npm test`, `build`, `test:http` e `bash .github/scripts/higiene.sh`. Mudou
-   o banco ou o cálculo? Rode também `npm run test:db`.
+   o banco ou o cálculo? Rode também `npm run test:db`. Mudou tela, action ou consulta? `npm run test:e2e`.
 5. **Commit atômico** com mensagem no padrão Conventional Commits, sem `Co-Authored-By` (regra abaixo).
 6. **Registro:** `STATE.md` e `SESSION-LOG.md` sempre; `docs/` e `README.md` quando houver feature
    nova ou mudança arquitetural.

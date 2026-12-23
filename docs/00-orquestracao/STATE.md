@@ -135,3 +135,34 @@ O prompt da próxima sessão está em `next-step.md`, na raiz do repositório.
 **Decisões**
 
 - Pagamento e exclusão na trilha pelo banco, ainda não aplicado: [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]].
+
+---
+
+## 2026-12-23: testes de navegador no repositório
+
+**Onde estamos**
+
+- `npm run test:e2e` cobre acesso, convites, lançamento, aprovação, fechamento, isolamento, acessibilidade e layout. Roda igual no
+  Windows e na CI, só com Docker, sem Supabase real.
+- Cinco suítes de validação: tipos e lint, unidade, banco, HTTP e navegador. A CI roda todas a cada push.
+- O código não depende de nada fora das migrations já aplicadas em produção.
+
+**Para onde vamos**
+
+1. Auditoria paginada no servidor e avisos no cadastro de clientes: prompt em `next-step.md`, na raiz do repositório.
+2. Trilha gravada pelo banco: [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]], quando houver aprovação.
+
+**O que bloqueia**
+
+- O ADR-004 depende de aprovação e de aplicar o SQL em produção (HITL-003).
+- Abrir o cadastro por e-mail depende de *Confirm email* e SMTP próprio (HITL-001).
+
+**Não verificado**
+
+- Supabase real: provedores OAuth, entrega de e-mail e limites de requisição.
+- Leitor de tela real.
+
+**Decisões**
+
+- Banco real em contêiner e Auth simulado, em vez da CLI do Supabase:
+  [[01-arquitetura/adrs/ADR-005-testes-de-navegador|ADR-005]].

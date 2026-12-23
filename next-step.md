@@ -6,9 +6,11 @@ Abra uma sessão nova do Claude Code e peça para seguir a seção 4.
 
 - **Produto:** SaaS multi-tenant de reembolso com landing page pública, lançamento, aprovação, auditoria e fechamento quinzenal
   com exports em CSV, XLSX e PDF.
-- **Última entrega (2026-12-23):** auditoria completa, landing page, CSP com nonce, testes, CI e uma revisão final com oito
-  correções. Detalhes no topo de `docs/00-orquestracao/SESSION-LOG.md`.
-- **Validação:** lint, tipos e build limpos; 67 testes de unidade, 27 de banco e 6 de HTTP. A CI roda tudo a cada push.
+- **Última entrega (2026-12-23):** testes de navegador no repositório e na CI (`npm run test:e2e`), contra PostgreSQL e PostgREST
+  reais, com Auth simulado. Acharam três defeitos, já corrigidos. Decisão no ADR-005; detalhes no topo de
+  `docs/00-orquestracao/SESSION-LOG.md`.
+- **Validação:** lint, tipos e build limpos; 67 testes de unidade, 27 de banco, 6 de HTTP e 60 de navegador. A CI roda tudo a
+  cada push.
 - **Branch:** `main`, publicada. **Banco de produção:** as cinco migrations multi-tenant (`20261222120000` a `20261222130000`)
   estão aplicadas. O código não usa nada fora delas.
 - **Fora do repositório:** o que falta nos portais está em `docs/00-orquestracao/HITL-QUEUE.md`.
@@ -22,11 +24,10 @@ Impacto: **A** muda dinheiro, segurança ou adoção; **M** melhora o uso; **B**
 
 | Ideia | Área | Impacto |
 | --- | --- | --- |
-| Testes de navegador versionados, com PostgreSQL, PostgREST e Auth simulado, na CI | Qualidade | A |
 | Paginar a auditoria no servidor: hoje baixa 2,3 MB com 2370 despesas | Performance | M |
 | Avisar sobre CNPJ inválido e cliente com nome repetido | UX | M |
-| `supabase/config.toml` e seed fictício para ambiente local | Arquitetura | M |
-| Migrar para `react-day-picker` 9 e remover `legacy-peer-deps` | Arquitetura | B |
+| Subir o ambiente dos testes de navegador para uso manual (`npm run dev:local`), com o mesmo seed fictício | Arquitetura | M |
+| Migrar para `react-day-picker` 9 e remover `legacy-peer-deps`. O foco do calendário já tem teste | Arquitetura | B |
 
 ### Depende de migration ou ação externa (HITL)
 
@@ -41,20 +42,21 @@ Impacto: **A** muda dinheiro, segurança ou adoção; **M** melhora o uso; **B**
 
 ## 3. Próximo passo recomendado
 
-**Testes de navegador versionados.** Os defeitos mais sérios da última revisão só apareceram no navegador: botões de decisão fora da
-tela a 1280 px, foco perdido e valor lido mil vezes menor. Lint, tipos e testes de unidade passavam. Hoje esses roteiros não estão no
-repositório, então nada impede a volta desses erros. É trabalho 100% local e protege tudo o que vier depois.
+**Auditoria paginada no servidor e avisos no cadastro de clientes.** A auditoria é a única tela cujo peso cresce sem limite: ela
+baixa todas as despesas da empresa para mostrar 100. O cadastro de clientes aceita CNPJ inválido e nome repetido, e os dois
+estragam o resumo por cliente do fechamento. São 100% locais, sem migration, e agora têm testes de navegador para segurar regressão.
 
 **Pendências externas rápidas, em paralelo:**
 
-1. HITL-003: aprovar o ADR-004 e aplicar o SQL. O app publicado continua funcionando sem deploy.
-2. HITL-004: no GitHub, exigir a CI verde para merge em `main`.
+1. HITL-003: aprovar o ADR-004 e aplicar o SQL. É o item de maior impacto da lista, e o app publicado continua funcionando sem
+   deploy.
+2. HITL-004: no GitHub, exigir a CI verde para merge em `main`, já com o job `Navegador (Playwright)`.
 3. HITL-001: conferir *Confirm email* e SMTP antes de abrir o cadastro por e-mail.
 
 ## 4. Próximo prompt pronto
 
 ```text
-[MODO AI-FIRST: AUTONOMIA MÁXIMA LOCAL | TESTES DE NAVEGADOR VERSIONADOS]
+[MODO AI-FIRST: AUTONOMIA MÁXIMA LOCAL | AUDITORIA PAGINADA E CADASTRO DE CLIENTES]
 
 Leia CLAUDE.md, AGENTS.md, o último bloco de docs/00-orquestracao/STATE.md e só os itens abertos de
 docs/00-orquestracao/HITL-QUEUE.md. Não leia o vault inteiro.
@@ -69,32 +71,27 @@ REGRAS
 5. git push só com o portão verde. Nunca --force em main.
 
 OBJETIVO
-Colocar no repositório testes de navegador que rodem com um comando, no Windows e na CI, sem Supabase real.
+Fazer a auditoria carregar só o que mostra, com qualquer volume, e avisar sobre cliente suspeito antes de gravar.
 
 ENTREGAS
-1. ADR curta: ferramenta (Playwright é a candidata) e como subir o banco. Avalie PostgreSQL com PostgREST como serviços da CI,
-   mais um Auth simulado mínimo, contra a CLI do Supabase em Docker. Escolha a mais simples e estável.
-2. Seed fictício com duas empresas, um proprietário, um administrador e três analistas. Inclua um caso com mais de 1000 despesas,
-   que é o limite de linhas por resposta do PostgREST.
-3. Script npm run test:e2e cobrindo:
-   - login, cadastro com confirmação, recuperação de senha e sair;
-   - convite: aceitar, reusar, abrir com outro e-mail e revogar;
-   - lançamento de cada tipo de despesa, com o valor gravado igual à prévia, e "1.500" recusado;
-   - aprovar, negar com motivo, aprovar em lote e recusar quando valor ou data mudou em outra sessão;
-   - fechamento: pagar em lote e conferir o total exportado contra o banco;
-   - isolamento: usuário da empresa A não vê nem exporta dados da B;
-   - acessibilidade: foco no título quando a linha some e axe sem violações;
-   - nenhuma tela com rolagem lateral em 360, 768, 1280 e 1440 px, com os botões Aprovar e Negar visíveis.
-4. Job próprio em .github/workflows/ci.yml, com permissions: contents: read, actions fixadas por SHA e, em falha, só capturas
-   com dados fictícios como artefato.
-5. Prove que os testes pegam defeito: reintroduza três erros reais, um por vez, veja falhar e desfaça.
+1. Auditoria paginada no servidor, 100 linhas por vez. Página, filtros e ordenação ficam na URL e são validados com Zod. O voltar do
+   navegador e o link copiado abrem a mesma lista.
+2. A ordenação vale para a lista inteira, inclusive por analista e por valor, com desempate estável: nenhuma linha se repete nem
+   some entre páginas.
+3. O total de linhas continua exato. O export continua com todas as linhas do filtro, não só as da página.
+4. Excluir a última linha de uma página leva à anterior, com o foco no título.
+5. Clientes: CNPJ com dígito verificador inválido e nome repetido (sem diferenciar maiúscula, acento ou espaço) geram aviso com a
+   opção de gravar mesmo assim. Nada passa a ser proibido. A checagem é do servidor.
+6. Testes: unidade para as regras novas e navegador para paginação com mais de 1000 despesas, ordenação, voltar, export e avisos.
+7. Meça antes e depois, com 2000 despesas ou mais: tamanho da resposta e tempo da tela. Registre os números.
+8. Prove que os testes pegam defeito: plante três erros, um por vez, veja falhar e desfaça.
 
 VALIDAÇÃO (dentro de lancaqi-app/)
 npm run lint, npx tsc --noEmit, npm test, npm run test:db, npm run build, npm run test:http, npm run test:e2e e, na raiz,
-bash .github/scripts/higiene.sh. Corrija até tudo passar. Rode o e2e três vezes seguidas para descartar instabilidade.
+bash .github/scripts/higiene.sh. Corrija até tudo passar.
 
 FECHAMENTO
-Atualize README.md, docs/01-arquitetura/visao-geral.md, mapa-de-arquivos.md, STATE.md, SESSION-LOG.md e BACKLOG.md. Reescreva
+Atualize visao-geral.md, mapa-de-arquivos.md, STATE.md, SESSION-LOG.md e BACKLOG.md; README.md só se algo visível mudar. Reescreva
 next-step.md com estas mesmas 4 seções. Commite, dê git push sem --force, confira a CI no GitHub e entregue um relatório curto:
 commits, status da CI, defeitos encontrados e o que ficou pendente.
 ```

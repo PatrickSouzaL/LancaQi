@@ -13,6 +13,7 @@ tags: [lancaqi, runbook, setup, vercel, supabase]
 - Node.js 20.9 ou superior para o app; **22.18 ou superior para `npm test`**, que executa TypeScript direto. A CI usa o 24
 - npm (o projeto usa `package-lock.json`)
 - Um projeto Supabase
+- Docker em execução, só para os testes de navegador
 
 ## Rodar localmente
 
@@ -72,6 +73,20 @@ PGLITE=<PASTA_TEMP>/node_modules/@electric-sql/pglite/dist/index.js npm run test
 
 Obrigatórios em toda mudança de policy, trigger, migration ou `lib/calculo.ts`.
 
+### Testes de navegador
+
+```bash
+npm run test:e2e                          # tudo
+npx playwright test aprovacoes            # um arquivo
+E2E_REUSAR_BUILD=1 npx playwright test    # sem refazer o build, quando só os testes mudaram
+```
+
+Só precisa do Docker: o comando baixa o Chromium, faz um build próprio em `.next-e2e`, sobe banco, API e Auth simulado e remove
+tudo no fim. Não lê nem usa o Supabase do `.env.local`. Em falha, a captura e o rastro ficam em `test-results/`; o que o app
+registrou, em `.next-e2e/servidor.log`.
+
+Rode em toda mudança de tela, action ou consulta. Tela nova entra em `e2e/telas.ts`.
+
 ### CI
 
 `.github/workflows/ci.yml` repete tudo isso em cada push e pull request, e roda `npm audit` e `.github/scripts/higiene.sh`. O script
@@ -101,4 +116,5 @@ também funciona local, a partir da raiz: `bash .github/scripts/higiene.sh origi
 | Script bloqueado pela CSP no console | Script de terceiro sem nonce | Ajustar `lib/csp.ts`; não afrouxe `script-src` |
 | `tsc` acusa rota removida em `.next/types` | Tipos de um build antigo | `npx next typegen` ou novo `build` |
 | `npx tsc` falha com `MODULE_NOT_FOUND` | `node_modules` misturando pnpm e npm | `npm ci`, ou `node node_modules/typescript/bin/tsc --noEmit` |
+| `test:e2e` diz que a porta 4310 ou 4311 está em uso | Outra rodada aberta ou interrompida | Encerrar o processo `node` que ficou nela |
 | Erro de peer dependency na instalação | `.npmrc` ignorado | Instalar de dentro de `lancaqi-app/` |

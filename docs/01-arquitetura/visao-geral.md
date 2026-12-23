@@ -21,7 +21,7 @@ valor financeiro são resolvidos no servidor, e a RLS decide por último.
 | Validação | Zod v4 |
 | Dados e auth | Supabase PostgreSQL + Auth + RLS, `@supabase/ssr` |
 | Exports | `exceljs` (XLSX), `pdfkit` (PDF), CSV em `lib/csv.ts` |
-| Testes | `node:test`, sem framework; PGlite para o banco; GitHub Actions |
+| Testes | `node:test`; PGlite para o banco; Playwright e axe para o navegador; GitHub Actions |
 
 ## Camadas
 
@@ -117,12 +117,16 @@ O Zod não vai para o navegador: `lib/datas.ts` e `lib/auth/senha.ts` guardam, s
 | Unidade | `npm test` | Cálculo, quinzenas, CSV, exports, redirects, senha, filtros e erros |
 | Banco | `npm run test:db` | RLS, isolamento, convites e o cálculo do app contra o do trigger |
 | HTTP | `npm run test:http` | Rotas públicas, proteção das áreas, cabeçalhos e nonce no build real |
+| Navegador | `npm run test:e2e` | Acesso, convites, lançamento, aprovação, fechamento, isolamento, axe e layout de 360 a 1440 px |
 
-A CI (`.github/workflows/ci.yml`) roda as três com lint, tipos e build, mais `npm audit` e uma checagem de segredos e autoria.
+A suíte de navegador usa PostgreSQL e PostgREST reais e um Auth simulado:
+[[01-arquitetura/adrs/ADR-005-testes-de-navegador|ADR-005]].
+
+A CI (`.github/workflows/ci.yml`) roda as quatro com lint, tipos e build, mais `npm audit` e uma checagem de segredos e autoria.
 
 ## Limitações conhecidas
 
-- Não há teste automatizado de navegador nem contra um Supabase real.
+- Nenhum teste fala com um Supabase real: OAuth, entrega de e-mail e limites de requisição ficam de fora.
 - Agregações do dashboard somam em JavaScript, não em SQL. Medido em máquina local com 2313 despesas em uma quinzena: totais
   iguais aos do banco, com resposta do dashboard e do fechamento em menos de 1 s.
 - A trilha é gravada pela aplicação, fora da transação. Proposta: [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]].

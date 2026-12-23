@@ -10,6 +10,28 @@ tags: [lancaqi, orquestracao, log]
 
 Uma entrada por sessão, a mais recente no topo.
 
+## 2026-12-23: testes de navegador versionados
+
+**Entregue:** `npm run test:e2e`, com 60 testes em Playwright contra PostgreSQL e PostgREST reais e Auth simulado; job `navegador`
+na CI; [[01-arquitetura/adrs/ADR-005-testes-de-navegador|ADR-005]].
+
+**Defeitos do app que os testes acharam, corrigidos**
+
+- A 360 px, uma despesa de "Licença de software" alargava a tabela e cortava o botão Negar.
+- Ao abrir o calendário na edição, o foco ia para "Mês anterior", e não para o dia escolhido.
+- O nome acessível do menu do analista não continha o texto visível, que no celular são só as iniciais.
+
+**Prova de que os testes pegam defeito:** cinco erros plantados, um por vez, e a suíte falhou em todos: coluna a mais em 1280 px,
+`1.500` aceito, foco não devolvido ao título, aprovação sem conferir a data e fechamento sem o filtro de empresa.
+
+**Descoberta:** com uma pessoa em duas empresas, a RLS deixa ler as duas. Por isso o seed tem uma proprietária nas duas: sem ela,
+a falta do filtro por `organizacao_id` passaria despercebida.
+
+**Validação:** lint, typecheck e build sem erros; 67 testes de unidade, 27 de banco, 6 de HTTP e 60 de navegador, estes em três
+rodadas seguidas.
+
+**Não validado:** Supabase real, provedores OAuth, envio de e-mail e leitor de tela.
+
 ## 2026-12-23: auditoria, landing page, testes e CI
 
 **Entregue:** landing page em `/`; CSP com nonce; testes de unidade e de HTTP; CI; ADR-004 (proposta); imagens do README; e uma

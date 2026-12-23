@@ -30,6 +30,7 @@ Abra a pasta `docs/` como cofre no Obsidian. Leia só o que a tarefa pede.
 - [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002: landing page e rotas]]
 - [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003: arquitetura multi-tenant]]
 - [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004: trilha gravada pelo banco]] (proposta)
+- [[01-arquitetura/adrs/ADR-005-testes-de-navegador|ADR-005: testes de navegador]]
 
 ## Como operar
 
@@ -47,4 +48,5 @@ Abra a pasta `docs/` como cofre no Obsidian. Leia só o que a tarefa pede.
 | Mexer em empresas, equipe ou convites | ADR-003, threat model |
 | Mexer na landing | ADR-002 |
 | Mexer na trilha, no pagamento ou na exclusão | ADR-004 |
+| Criar tela ou mudar um fluxo | ADR-005, mapa de arquivos |
 | Montar o ambiente | Ambiente local e deploy |

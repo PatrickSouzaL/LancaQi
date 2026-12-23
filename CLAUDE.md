@@ -55,13 +55,15 @@ npm test             # testes de unidade
 npm run build        # build de produção
 npm run test:http    # rotas e cabeçalhos no build (depois do build)
 npm run test:db      # migrations e RLS; exige PGLITE, ver runbook de ambiente
+npm run test:e2e     # navegador; exige Docker e faz o próprio build
 ```
 
 - `lint` e `tsc` podem rodar em paralelo. Rode o `build` depois do `tsc`: os dois usam `.next/types`.
 - Se `npx tsc` falhar com `MODULE_NOT_FOUND`, use `node node_modules/typescript/bin/tsc --noEmit`.
 - O gerenciador do projeto é o **npm** (`package-lock.json`). Não versione `pnpm-lock.yaml`.
 - Mudou policy, trigger, migration ou `lib/calculo.ts`: rode `test:db`. Mudou regra em `lib/`: acrescente o caso em `tests/`.
-- Não há teste de navegador. Ao dizer que "os testes passaram", diga quais.
+- Mudou tela, action ou consulta: rode `test:e2e`. Tela nova entra em `e2e/telas.ts`.
+- Ao dizer que "os testes passaram", diga quais.
 
 ## Regras que não se negociam
 

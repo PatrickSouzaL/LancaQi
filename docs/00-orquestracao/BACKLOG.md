@@ -18,6 +18,7 @@ Tipo: **local** cabe em uma sessão sem portal; **migration** exige banco em pro
 | 2. Autenticação multi-provedor | [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]] |
 | 2.5. Multi-tenant | [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]] |
 | 3. Landing page, endurecimento, testes e CI | [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002]] |
+| 3.5. Testes de navegador na CI | [[01-arquitetura/adrs/ADR-005-testes-de-navegador|ADR-005]] |
 
 ## Banco e auditoria
 
@@ -55,7 +56,6 @@ Tipo: **local** cabe em uma sessão sem portal; **migration** exige banco em pro
 
 | Item | Impacto | Tipo |
 | --- | --- | --- |
-| Testes de navegador versionados (autenticação, convite, aprovação, fechamento). O roteiro atual usa PostgreSQL e PostgREST locais e um Auth simulado, fora do repositório | A | local |
 | Paginar a auditoria no servidor. A tela desenha 100 linhas por vez, mas ainda baixa todas: 2,3 MB com 2370 despesas | M | local |
 | `supabase/config.toml` e seed para ambiente local | M | local |
 | Somar os indicadores do dashboard em SQL, se uma quinzena passar de alguns milhares de despesas | B | migration |

@@ -8,7 +8,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres_+_RLS-3FCF8E?logo=supabase&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-node:test_+_PGlite-5FA04E?logo=nodedotjs&logoColor=white)
+![Testes](https://img.shields.io/badge/testes-node:test_+_PGlite_+_Playwright-5FA04E?logo=nodedotjs&logoColor=white)
 
 ![Página inicial do LançaQi, com a prévia de uma quinzena](docs/assets/landing.png)
 
@@ -103,7 +103,9 @@ que as duas contas chegam ao mesmo centavo.
 - **Autenticação sem vazamento:** respostas iguais para conta existente ou não, redirects só para rotas internas.
 - **Transições de estado seguras:** cada mudança confere o status de origem, o que evita decisão duplicada.
 - **Trilha de decisões:** aprovação, negação e reversão registram autor e data.
-- **CI:** lint, tipos, testes, build, migrations, `npm audit` e varredura de segredos em cada push.
+- **Testado no navegador:** [fluxos completos](lancaqi-app/e2e) contra PostgreSQL e PostgREST reais, com isolamento entre
+  empresas, acessibilidade (axe) e layout de 360 a 1440 px.
+- **CI:** lint, tipos, testes, build, migrations, navegador, `npm audit` e varredura de segredos em cada push.
 - **Riscos documentados:** o [threat model](docs/02-seguranca/threat-model.md) separa o que está mitigado do que
   está aberto.
 - **Governança multiagente:** [`AGENTS.md`](AGENTS.md) define papéis e limites para agentes de IA, com
@@ -118,7 +120,7 @@ que as duas contas chegam ao mesmo centavo.
 | Dados e autenticação | Supabase (PostgreSQL, Auth, RLS) |
 | Validação | Zod v4 |
 | Relatórios | ExcelJS, PDFKit |
-| Qualidade | `node:test`, PGlite, ESLint, GitHub Actions |
+| Qualidade | `node:test`, PGlite, Playwright, axe, ESLint, GitHub Actions |
 
 ## Rodando localmente
 
@@ -157,6 +159,7 @@ Credenciais dos provedores OAuth ficam no painel do Supabase, não no app.
 | `npm run test:db` | Migrations, RLS e isolamento em PostgreSQL em memória ([como rodar](docs/03-runbooks/ambiente-local-e-deploy.md)) |
 | `npm run build` | Build de produção |
 | `npm run test:http` | Rotas, cabeçalhos e nonce no build |
+| `npm run test:e2e` | Fluxos no navegador, com dados fictícios; só precisa do Docker |
 
 ## Estrutura
 
@@ -169,6 +172,7 @@ Credenciais dos provedores OAuth ficam no painel do Supabase, não no app.
 └── lancaqi-app/
     ├── app/                Rotas, Server Actions e Route Handlers
     ├── components/         UI base e componentes de domínio
+    ├── e2e/                Testes de navegador
     ├── lib/                Acesso a dados, regras e geração de relatórios
     ├── supabase/           Migrations e testes de banco
     ├── tests/              Testes de unidade e de HTTP
@@ -182,7 +186,7 @@ Credenciais dos provedores OAuth ficam no painel do Supabase, não no app.
 | Começo | [Índice do vault](docs/04-guia-do-projeto/00-indice.md) |
 | Negócio | [Fluxo de reembolsos](docs/04-guia-do-projeto/01-fluxo-reembolsos.md) |
 | Arquitetura | [Visão geral](docs/01-arquitetura/visao-geral.md) · [Mapa de arquivos](docs/01-arquitetura/mapa-de-arquivos.md) · [Banco e RLS](docs/01-arquitetura/banco-e-rls.md) |
-| Decisões | [ADR-001: autenticação](docs/01-arquitetura/adrs/ADR-001-auth-multi-provider.md) · [ADR-002: landing page](docs/01-arquitetura/adrs/ADR-002-landing-page-rotas.md) · [ADR-003: multi-tenant](docs/01-arquitetura/adrs/ADR-003-multi-tenant.md) · [ADR-004: trilha no banco (proposta)](docs/01-arquitetura/adrs/ADR-004-trilha-no-banco.md) |
+| Decisões | [ADR-001: autenticação](docs/01-arquitetura/adrs/ADR-001-auth-multi-provider.md) · [ADR-002: landing page](docs/01-arquitetura/adrs/ADR-002-landing-page-rotas.md) · [ADR-003: multi-tenant](docs/01-arquitetura/adrs/ADR-003-multi-tenant.md) · [ADR-004: trilha no banco (proposta)](docs/01-arquitetura/adrs/ADR-004-trilha-no-banco.md) · [ADR-005: testes de navegador](docs/01-arquitetura/adrs/ADR-005-testes-de-navegador.md) |
 | Segurança | [Threat model](docs/02-seguranca/threat-model.md) |
 | Operação | [Ambiente e deploy](docs/03-runbooks/ambiente-local-e-deploy.md) · [Autenticação nos portais](docs/03-runbooks/auth-multi-provider.md) |
 | Andamento | [Estado](docs/00-orquestracao/STATE.md) · [Backlog](docs/00-orquestracao/BACKLOG.md) · [Fila HITL](docs/00-orquestracao/HITL-QUEUE.md) · [Sessões](docs/00-orquestracao/SESSION-LOG.md) |
