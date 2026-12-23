@@ -1,19 +1,28 @@
+import type { Metadata } from "next";
+
 import { PageHeading } from "@/components/PageHeading";
 import { ConfiguracoesForm } from "@/components/admin/ConfiguracoesForm";
 import { requireAdmin } from "@/lib/data/auth";
 import { getConfiguracoesTaxas } from "@/lib/data/configuracoes";
 
+export const metadata: Metadata = { title: "Configurações de Taxas" };
+
 export default async function ConfiguracoesPage() {
-  await requireAdmin();
+  const { organizacao } = await requireAdmin();
   const configuracoes = await getConfiguracoesTaxas();
 
   return (
     <>
       <PageHeading
         titulo="Configurações de Taxas"
-        descricao="Defina os parâmetros usados no cálculo automático dos reembolsos."
+        descricao={`Parâmetros do cálculo automático dos reembolsos de ${organizacao.nome}.`}
       />
-      <ConfiguracoesForm configuracoes={configuracoes} />
+      {/* Os campos guardam estado próprio: outra empresa precisa de outro formulário. */}
+      <ConfiguracoesForm
+        key={organizacao.id}
+        empresaId={organizacao.id}
+        configuracoes={configuracoes}
+      />
     </>
   );
 }

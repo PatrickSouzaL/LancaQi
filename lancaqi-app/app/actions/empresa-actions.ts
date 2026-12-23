@@ -97,19 +97,30 @@ export async function aceitarConvite(token: string): Promise<AuthState> {
   redirect(destinoPosLogin(await lerAcesso(ctx.supabase, ctx.userId)));
 }
 
-/** Troca a empresa ativa. O banco recusa uma empresa da qual a pessoa não faz parte. */
-export async function trocarEmpresa(formData: FormData): Promise<void> {
+/**
+ * Troca a empresa ativa. O banco recusa uma empresa da qual a pessoa não faz parte; a
+ * recusa volta para a tela, que segue na empresa atual.
+ */
+export async function trocarEmpresa(
+  formData: FormData,
+): Promise<{ ok: false; error: string } | void> {
   const ctx = await exigirConta();
   if (!ctx.ok) redirect("/login");
 
   const id = z.uuid().safeParse(formData.get("id"));
-  if (id.success) {
-    const { error } = await ctx.supabase.rpc("definir_organizacao_ativa", {
-      p_organizacao_id: id.data,
-    });
-    if (error) console.error("trocarEmpresa: recusada.", error.message);
+  if (!id.success) return { ok: false, error: "Empresa inválida." };
+
+  const { error } = await ctx.supabase.rpc("definir_organizacao_ativa", {
+    p_organizacao_id: id.data,
+  });
+  revalidatePath("/", "layout");
+  if (error) {
+    console.error("trocarEmpresa: recusada.", error.message);
+    return {
+      ok: false,
+      error: mensagemDoBanco(error, "Não foi possível trocar de empresa."),
+    };
   }
 
-  revalidatePath("/", "layout");
   redirect(destinoPosLogin(await lerAcesso(ctx.supabase, ctx.userId)));
 }

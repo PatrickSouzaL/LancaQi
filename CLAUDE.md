@@ -5,7 +5,7 @@ O código do app vive em `lancaqi-app/`. Este arquivo é só o índice; carregue
 
 ## Stack real
 
-- Next.js 16.2.9 (App Router, Server Actions, `proxy.ts` no lugar do antigo `middleware.ts`)
+- Next.js 16.5.3 (App Router, Server Actions, `proxy.ts` no lugar do antigo `middleware.ts`)
 - React 19.2.4, TypeScript `strict`
 - Tailwind CSS v4 (tokens em `app/globals.css`, sem `tailwind.config`), shadcn/ui estilo `radix-nova`
 - Supabase: PostgreSQL + Auth + RLS via `@supabase/ssr`
@@ -42,7 +42,7 @@ Não leia o vault inteiro. Parta de `docs/04-guia-do-projeto/00-indice.md` e abr
 | UI, landing, animação | `.claude/agents/ui-ux-motion.md` |
 | Documentação e README | `.claude/agents/scribe.md` |
 | Login, cadastro, callback, trigger | `.claude/skills/nextjs-supabase-auth/SKILL.md` |
-| Landing page e motion | `.claude/skills/ui-motion-landing/SKILL.md` |
+| Landing page, tabelas e motion | `.claude/skills/ui-motion-landing/SKILL.md` |
 | Sincronizar vault, ADRs, runbooks | `.claude/skills/docs-vault-sync/SKILL.md` |
 
 ## Comandos (dentro de `lancaqi-app/`)
@@ -51,14 +51,17 @@ Não leia o vault inteiro. Parta de `docs/04-guia-do-projeto/00-indice.md` e abr
 npm run dev          # desenvolvimento
 npm run lint         # ESLint
 npx tsc --noEmit     # typecheck
+npm test             # testes de unidade
 npm run build        # build de produção
+npm run test:http    # rotas e cabeçalhos no build (depois do build)
+npm run test:db      # migrations e RLS; exige PGLITE, ver runbook de ambiente
 ```
 
 - `lint` e `tsc` podem rodar em paralelo. Rode o `build` depois do `tsc`: os dois usam `.next/types`.
 - Se `npx tsc` falhar com `MODULE_NOT_FOUND`, use `node node_modules/typescript/bin/tsc --noEmit`.
 - O gerenciador do projeto é o **npm** (`package-lock.json`). Não versione `pnpm-lock.yaml`.
-- Só o banco tem testes automatizados (`supabase/tests/`, ver runbook de ambiente). Mudou policy, trigger ou
-  migration, rode-os. O app não tem suíte: não afirme que "os testes passaram" sem dizer quais.
+- Mudou policy, trigger, migration ou `lib/calculo.ts`: rode `test:db`. Mudou regra em `lib/`: acrescente o caso em `tests/`.
+- Não há teste de navegador. Ao dizer que "os testes passaram", diga quais.
 
 ## Regras que não se negociam
 

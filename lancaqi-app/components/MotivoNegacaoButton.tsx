@@ -4,7 +4,7 @@ import { MessageSquareWarning } from "lucide-react";
 
 import {
   AlertDialog,
-  AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -17,8 +17,9 @@ import { Button } from "@/components/ui/button";
 /**
  * Botão que abre o motivo da negação de uma despesa (leitura). Reutilizado no
  * Histórico do analista e na Auditoria do admin. O texto é renderizado como
- * conteúdo puro (escape do React, sem HTML) — sem vetor de XSS. `whitespace-pre-wrap`
- * preserva as quebras de linha que o admin digitou.
+ * conteúdo puro (escape do React, sem HTML), sem vetor de XSS. `whitespace-pre-wrap`
+ * preserva as quebras de linha que o admin digitou. "Fechar" é um `Cancel` porque é nele
+ * que o AlertDialog põe o foco ao abrir.
  */
 export function MotivoNegacaoButton({
   motivo,
@@ -34,7 +35,7 @@ export function MotivoNegacaoButton({
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:text-rose-600"
+          className="size-11 text-muted-foreground hover:text-rose-700 sm:size-8"
           aria-label={
             nome ? `Ver motivo da negação de ${nome}` : "Ver motivo da negação"
           }
@@ -54,7 +55,7 @@ export function MotivoNegacaoButton({
           {motivo ?? "Nenhum motivo informado."}
         </p>
         <AlertDialogFooter>
-          <AlertDialogAction>Fechar</AlertDialogAction>
+          <AlertDialogCancel className="h-11 sm:h-8">Fechar</AlertDialogCancel>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

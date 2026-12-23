@@ -13,6 +13,7 @@ Modelo **AI-first**, **executor-first** e **secure by design**. Vale para qualqu
   `membros_organizacao`. Decisão: `docs/01-arquitetura/adrs/ADR-003-multi-tenant.md`.
 - **Banco:** Supabase PostgreSQL + Auth + RLS. Schema em `lancaqi-app/supabase/migrations/`.
 - **Exports:** Route Handlers em `/admin/auditoria/export` (CSV) e `/admin/fechamento/export/*` (CSV, XLSX, PDF).
+- **Qualidade:** `npm test`, `npm run test:db`, `npm run test:http` e CI em `.github/workflows/ci.yml`.
 
 Detalhes: `docs/01-arquitetura/visao-geral.md`.
 
@@ -69,8 +70,8 @@ realmente independente.
 1. **Contexto mínimo:** este arquivo, último bloco do `STATE.md` e HITL abertos.
 2. **Plano rápido:** escopo, arquivos afetados, riscos.
 3. **Implementação completa + hardening:** validação, autorização e erros já na primeira versão.
-4. **Validação automática:** `lint`, `tsc --noEmit`, `build` e varredura de segredos. Mudou o banco? Rode também
-   `supabase/tests/`.
+4. **Validação automática:** `lint`, `tsc --noEmit`, `npm test`, `build`, `test:http` e `bash .github/scripts/higiene.sh`. Mudou
+   o banco ou o cálculo? Rode também `npm run test:db`.
 5. **Commit atômico** com mensagem no padrão Conventional Commits, sem `Co-Authored-By` (regra abaixo).
 6. **Registro:** `STATE.md` e `SESSION-LOG.md` sempre; `docs/` e `README.md` quando houver feature
    nova ou mudança arquitetural.
@@ -87,11 +88,13 @@ Só marque algo como concluído depois de validar. Se um passo falhou ou foi pul
    Nunca confie em `getSession()` nem em claims vindas do cliente.
 2. **Empresa e papel nunca vêm do cliente.** São lidos do banco a cada requisição. Conta nova nasce sem empresa; vínculo e papel
    só mudam pelas funções do banco. `usuarios.is_admin` é legado e não autoriza nada.
+   O id da empresa que a tela envia serve só para recusar a operação se a ativa mudou em outra aba.
    Toda leitura em `lib/data/*` chama `getUsuarioPerfil()` ou `requireAdmin()` e filtra por `organizacao_id`: nem a guarda do
    layout nem a RLS bastam sozinhas.
 3. **Zod v4** em toda Server Action e todo Route Handler, inclusive em query params.
-4. **Open Redirect:** `/auth/callback` e `/auth/confirm` só aceitam caminho relativo que comece com
-   `/`, não comece com `//` e respeite o prefixo do papel (`/admin` ou `/analista`), ou `/convite/<token>` no formato exato.
+4. **Open Redirect:** `/auth/callback` só aceita caminho relativo que comece com `/`, não comece com `//` e respeite o prefixo do
+   papel (`/admin` ou `/analista`), ou `/convite/<token>` no formato exato. `/auth/confirm` não aceita destino e só consome o
+   link por `POST`, no botão.
 5. **Sem enumeração de contas:** login, cadastro e recuperação respondem com mensagem genérica.
 6. **RLS habilitada e revisada** em toda tabela do schema `public`. As policies precisam se sustentar
    sozinhas: a API do Supabase é acessível sem passar pelas Server Actions.

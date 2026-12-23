@@ -92,7 +92,7 @@ export interface Despesa {
   data: string; // ISO 8601: "2025-06-15"
   /**
    * Apenas exibição: NÃO existe coluna `hora` no schema atual.
-   * No alvo, deriva-se de `criado_em` (timestamptz). Ver Schema_RLS_Seguranca.md.
+   * Deriva de `criado_em` (timestamptz): é a hora do registro, não a do gasto.
    */
   hora: string; // "14:32"
   origem: string;
@@ -119,11 +119,7 @@ export interface Despesa {
   criado_em: string; // timestamptz (ISO) — momento do registro no banco
 }
 
-/**
- * Cadastro de clientes (tabela `clientes`). Apenas `nome` é obrigatório; os
- * demais campos são opcionais no schema (NULL quando ausentes). Contrato
- * alinhado à Migracao_002 (endereço + cnpj; sem e-mail/documento).
- */
+/** Cadastro de clientes (tabela `clientes`). Só `nome` é obrigatório. */
 export interface Cliente {
   id: string; // uuid — gen_random_uuid()
   nome: string;
@@ -136,9 +132,9 @@ export interface Cliente {
 }
 
 /**
- * Taxas da empresa: uma linha de `configuracoes_taxas` por organização. Estes três parâmetros governam o
- * recálculo server-side de `valor_calculado`. ESCRITORIO é valor FIXO por dia
- * presencial (não por km) — por isso não cabe a forma `{ tipo, valor_por_km }`.
+ * Taxas da empresa: uma linha de `configuracoes_taxas` por organização. Governam o
+ * recálculo de `valor_calculado` no servidor e no banco. ESCRITORIO é valor fixo por dia
+ * presencial, não por km.
  */
 export interface ConfiguracoesTaxas {
   id: number; // serial
@@ -147,16 +143,28 @@ export interface ConfiguracoesTaxas {
   taxa_km_carro: number; // R$/km
 }
 
-/** Indicadores do topo do Dashboard (agregações server-side no alvo). */
+/** Indicadores do topo do Dashboard. Variação `null`: não há base de comparação. */
 export interface DashboardKpis {
-  totalGastoQuinzena: number;
-  variacaoGastoPct: number; // alta = ruim
+  totalGasto: number;
+  variacaoGastoPct: number | null; // alta = ruim
   totalKm: number;
-  variacaoKmPct: number; // alta = bom
+  variacaoKmPct: number | null; // alta = bom
+  /** Fila inteira de aprovação, de qualquer período: é o que falta decidir hoje. */
   despesasPendentes: number;
-  variacaoPendentes: number; // queda = bom
-  analistasAtivos: number; // derivado (não há flag `ativo`)
+  /** Parte da fila com data anterior à quinzena vigente. */
+  pendentesAnteriores: number;
+  /** Pessoas com despesa aprovada ou paga no período. */
+  analistasAtivos: number;
   variacaoAnalistas: number; // alta = bom
+}
+
+/** Situação dos lançamentos do analista em um período. Negadas ficam fora dos totais. */
+export interface ResumoAnalista {
+  totalQuinzena: number;
+  totalPendente: number;
+  totalPago: number;
+  quantidade: number;
+  negadas: number;
 }
 
 /**
@@ -198,8 +206,8 @@ export interface ResumoFechamentoUsuario {
 }
 
 /**
- * Linha do resumo por cliente no Fechamento Quinzenal. Agrega as pendentes que
- * têm cliente vinculado (`cliente_id`); despesas sem cliente ficam de fora.
+ * Linha do resumo por cliente no Fechamento Quinzenal. Despesas sem cliente somam em uma
+ * linha própria (`SEM_CLIENTE_ID`).
  */
 export interface ResumoFechamentoCliente {
   cliente_id: string;

@@ -9,16 +9,19 @@ import {
 } from "@/components/ui/card";
 
 /**
- * Casca das telas de autenticação (Server Component): fundo da marca e cartão
- * central. Os formulários entram como `children`.
+ * Casca das telas de autenticação: fundo da marca e cartão central. Os formulários entram
+ * como `children`. `tituloRef` permite levar o foco ao título quando o conteúdo é trocado
+ * sem navegação.
  */
 export function AuthShell({
   titulo,
+  tituloRef,
   descricao,
   rodape,
   children,
 }: {
   titulo: string;
+  tituloRef?: React.Ref<HTMLHeadingElement>;
   descricao: string;
   rodape?: React.ReactNode;
   children: React.ReactNode;
@@ -40,14 +43,21 @@ export function AuthShell({
         <div className="absolute -bottom-32 left-1/4 size-[28rem] rounded-full bg-[#5BBAE8]/50 blur-3xl" />
       </div>
 
-      <Card className="w-full max-w-sm border-0 shadow-2xl shadow-sky-950/30 ring-1 ring-white/40 backdrop-blur-sm">
+      {/* `wrap-anywhere` é herdado: nome de empresa longo e sem espaços quebra a linha. */}
+      <Card className="w-full wrap-anywhere max-w-sm border-0 shadow-2xl shadow-sky-950/30 ring-1 ring-white/40 backdrop-blur-sm">
         <CardHeader className="items-center space-y-3 py-2 text-center">
           <div className="flex size-14 items-center justify-center justify-self-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30">
             <BrandMark className="size-7" />
           </div>
           <div className="space-y-1.5">
             <CardTitle className="text-2xl font-semibold tracking-tight">
-              <h1>{titulo}</h1>
+              <h1
+                ref={tituloRef}
+                tabIndex={tituloRef ? -1 : undefined}
+                className="outline-none"
+              >
+                {titulo}
+              </h1>
             </CardTitle>
             <CardDescription>{descricao}</CardDescription>
           </div>

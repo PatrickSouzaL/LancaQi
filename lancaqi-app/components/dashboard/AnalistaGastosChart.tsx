@@ -23,9 +23,8 @@ import {
 import { formatarBRL } from "@/lib/format";
 import type { GastoDiarioTotal } from "@/lib/types";
 
-// Cor da marca (azul #5BBAE8) para a única série do gráfico.
 const chartConfig = {
-  total: { label: "Total do dia", color: "#5BBAE8" },
+  total: { label: "Total do dia", color: "var(--chart-2)" },
 } satisfies ChartConfig;
 
 /** "2025-06-15" → "15/06". */
@@ -67,8 +66,8 @@ function TooltipGasto({
 /**
  * Gráfico de barras dos gastos diários do analista. Padrão: últimos 7 dias.
  * Toggle no canto superior direito troca para a quinzena anterior (fechada).
- * Ambos listam SÓ os dias com lançamento — a agregação server-side já omite os
- * dias vazios, então barras ausentes = dias sem despesa no período.
+ * Negadas não entram, como nos demais totais. Ambos listam SÓ os dias com valor: a
+ * agregação já omite os vazios.
  */
 export function AnalistaGastosChart({
   seteDias,
@@ -84,12 +83,12 @@ export function AnalistaGastosChart({
 
   return (
     <Card className="h-full shadow-sm">
-      <CardHeader>
+      <CardHeader className="max-sm:flex max-sm:flex-col max-sm:gap-2">
         <CardTitle>Gastos por dia</CardTitle>
         <CardDescription>
           {janela === "sete"
-            ? "Últimos 7 dias — apenas dias com lançamento"
-            : `Quinzena anterior (${rotuloQuinzena}) — apenas dias com lançamento`}
+            ? "Últimos 7 dias, sem os lançamentos negados"
+            : `Quinzena anterior (${rotuloQuinzena}), sem os lançamentos negados`}
         </CardDescription>
         <CardAction>
           <SegmentedToggle<Janela>
@@ -105,16 +104,14 @@ export function AnalistaGastosChart({
       </CardHeader>
       <CardContent>
         {dados.length === 0 ? (
-          <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-dashed border-border sm:aspect-[21/9] lg:aspect-[3/1]">
+          <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-dashed border-border p-4 text-center sm:aspect-[21/9] lg:aspect-[3/1]">
             <p className="text-sm text-muted-foreground">
-              Nenhum lançamento neste período.
+              Nenhum valor a receber ou recebido neste período.
             </p>
           </div>
         ) : (
           // Altura 100% responsiva via aspect-ratio no wrapper (sem px/rem
-          // fixos): o ResponsiveContainer interno ocupa 100% x 100%. No lg o
-          // gráfico é o elemento dominante (ratio 2/1, mais alto) — ele ancora
-          // a altura da coluna direita ao lado.
+          // fixos): o ResponsiveContainer interno ocupa 100% x 100%.
           <ChartContainer
             config={chartConfig}
             className="aspect-video w-full sm:aspect-[21/9] lg:aspect-[3/1]"

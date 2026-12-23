@@ -5,64 +5,34 @@ description: Design system e animações de scroll do LançaQi (Tailwind v4, sha
 
 # UI e motion da landing
 
-Decisão de rota e sessão: `docs/01-arquitetura/adrs/ADR-002-landing-page-rotas.md` (Fase 3).
+Decisão de rota, sessão e motion: `docs/01-arquitetura/adrs/ADR-002-landing-page-rotas.md`.
 
 ## Base existente
 
 - Tailwind v4 configurado em `lancaqi-app/app/globals.css` (`@theme inline`), sem `tailwind.config`.
 - shadcn/ui estilo `radix-nova`, base `neutral`, ícones `lucide-react`.
-- `tw-animate-css` já instalado. Não adicione biblioteca de animação.
-- Primária: `--primary` = `oklch(0.58 0.13 232)`. Raio: `--radius` = `0.75rem`. Fontes: Geist e Geist Mono.
+- Animação: `motion` na landing, `tw-animate-css` nas entradas simples. Não adicione outra biblioteca.
+- Primária: `--primary` = `oklch(0.505 0.13 232)`, 5,5:1 sobre branco. Raio: `--radius` = `0.75rem`. Fontes: Geist e Geist Mono.
 - Tema claro fixo. Marca: `components/BrandMark.tsx`.
 
 ## Estrutura
 
 ```text
-app/page.tsx                  Server Component: ?code=, sessão opcional, composição
-components/landing/*.tsx      Seções em Server Components
-components/landing/Reveal.tsx Única client island de scroll
+app/page.tsx                    Server Component: retorno do OAuth, sessão opcional, composição
+components/landing/dados.ts     Dados fictícios e âncoras do menu
+components/landing/Motion.tsx   MotionProvider, Reveal e LinhaDeRota (client)
+components/landing/Secao.tsx    Moldura de seção: âncora, h2 e texto de apoio
+components/landing/*.tsx        Hero, Fluxo, Recursos, Perfis, Confianca, Rodape, Acoes, Navbar
 ```
 
 ## Reveal
 
-```tsx
-"use client";
+`Reveal` (em `Motion.tsx`) embrulha blocos de Server Components. Regras que ele garante e uma peça nova deve manter:
 
-import { useEffect, useRef } from "react";
-
-/** Revela o bloco ao entrar na tela. Sem JS, o conteúdo permanece visível. */
-export function Reveal({ children }: { children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    // Já visível no carregamento: não esconder, para não piscar nem atrasar o LCP.
-    if (el.getBoundingClientRect().top < innerHeight) return;
-
-    el.dataset.reveal = "oculto";
-    const io = new IntersectionObserver(
-      ([entrada]) => {
-        if (!entrada.isIntersecting) return;
-        el.dataset.reveal = "visivel";
-        io.disconnect();
-      },
-      { threshold: 0.15 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  return (
-    <div
-      ref={ref}
-      className="transition-[opacity,transform] duration-500 ease-out data-[reveal=oculto]:translate-y-4 data-[reveal=oculto]:opacity-0 motion-reduce:transition-none"
-    >
-      {children}
-    </div>
-  );
-}
-```
+- `initial={false}`: o HTML do servidor sai visível, e sem JavaScript a página aparece inteira.
+- Só esconde o que está abaixo da tela depois da montagem; nada que já apareceu some para reaparecer.
+- Use `m.*` de `motion/react-m`. O `LazyMotion strict` lança erro se alguém importar `motion.*`.
+- Botão que some depois do clique precisa mover o foco (ver `mudar` em `PreviaPainel.tsx`).
 
 ## Limites
 
@@ -76,7 +46,14 @@ export function Reveal({ children }: { children: React.ReactNode }) {
 
 - Dados demonstrativos fictícios. Nunca print, cliente, valor ou nome real.
 - Visitante: CTAs **Entrar** (`/login`) e **Criar conta** (`/cadastro`).
-- Autenticado: CTA **Acessar Painel**, sem redirect forçado.
+- Autenticado: CTA **Acessar painel**, sem redirect forçado.
+- Só afirme o que o código faz. A trilha cobre aprovação, negação e reversão, não o pagamento.
+
+## Telas do app
+
+- Tabelas usam `COLUNA_LARGA`, `COLUNA_EXTRA` e `CelulaPrincipal`: a coluna some conforme a largura do contêiner, e o
+  dado dela passa para baixo do nome. Nenhuma tela rola para o lado em 360 px.
+- Alvo de toque de 44 px no celular; `focus-visible:ring-ring/75`; nenhum significado só por cor.
 
 ## Antes de concluir
 

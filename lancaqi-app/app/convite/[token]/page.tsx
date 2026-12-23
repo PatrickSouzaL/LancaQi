@@ -11,11 +11,12 @@ import { ROTA_ONBOARDING } from "@/lib/auth/destino";
 import { ROTULO_PAPEL } from "@/lib/auth/papeis";
 import { rotaConvite, tokenValido } from "@/lib/convites";
 import { getSessao } from "@/lib/data/auth";
+import { rotaInicialPorPapel } from "@/lib/navegacao";
 import { createClient } from "@/lib/supabase/server";
 import type { PapelOrganizacao } from "@/lib/types";
 
 export const metadata: Metadata = {
-  title: "Convite — LançaQi",
+  title: "Convite",
   robots: { index: false, follow: false },
 };
 
@@ -87,7 +88,12 @@ export default async function ConvitePage({
   return (
     <AuthShell titulo={titulo} descricao={descricao}>
       <Button asChild className="h-11 w-full">
-        <Link href={ROTA_ONBOARDING}>Continuar</Link>
+        {/* Quem já tem empresa não deve cair no formulário de criar outra. */}
+        {sessao.estado === "ok" ? (
+          <Link href={rotaInicialPorPapel(sessao.organizacoes[0].papel)}>Ir para o painel</Link>
+        ) : (
+          <Link href={ROTA_ONBOARDING}>Continuar</Link>
+        )}
       </Button>
       <ContaAtual email={email} />
     </AuthShell>

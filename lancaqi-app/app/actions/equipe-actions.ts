@@ -22,7 +22,7 @@ const ConviteSchema = z.object({
 });
 
 export type CriarConviteState =
-  | { ok: true; link: string; email: string }
+  | { ok: true; link: string; email: string; empresa: string }
   /** `email` devolve o que foi digitado, para o formulário não perdê-lo. */
   | { ok: false; error: string; email: string }
   | null;
@@ -41,7 +41,7 @@ export async function criarConvite(
   const email = typeof digitado === "string" ? digitado : "";
   const falhar = (error: string) => ({ ok: false as const, error, email });
 
-  const ctx = await exigirAdmin();
+  const ctx = await exigirAdmin(formData.get("empresa"));
   if (!ctx.ok) return falhar(ctx.error);
 
   const parsed = ConviteSchema.safeParse({ email, papel: formData.get("papel") });
@@ -64,11 +64,16 @@ export async function criarConvite(
   revalidatePath("/admin/equipe");
   // Sem URL canônica, a origem da própria requisição: o Next já a confere com o host.
   const base = getCanonicalBaseURL() ?? (await headers()).get("origin") ?? "";
-  return { ok: true, link: `${base}${rotaConvite(token)}`, email: parsed.data.email };
+  return {
+    ok: true,
+    link: `${base}${rotaConvite(token)}`,
+    email: parsed.data.email,
+    empresa: ctx.organizacaoNome,
+  };
 }
 
-export async function revogarConvite(id: string): Promise<EquipeState> {
-  const ctx = await exigirAdmin();
+export async function revogarConvite(id: string, empresa: string): Promise<EquipeState> {
+  const ctx = await exigirAdmin(empresa);
   if (!ctx.ok) return ctx;
 
   const parsed = z.uuid().safeParse(id);
@@ -77,6 +82,8 @@ export async function revogarConvite(id: string): Promise<EquipeState> {
   const { error } = await ctx.supabase.rpc("revogar_convite", { p_convite_id: parsed.data });
   if (error) {
     console.error("revogarConvite: falha na RPC.", error.message);
+    // A recusa costuma ser lista desatualizada: o convite ou o vínculo já mudou.
+    revalidatePath("/admin/equipe");
     return { ok: false, error: mensagemDoBanco(error, "Não foi possível revogar o convite.") };
   }
 
@@ -85,8 +92,12 @@ export async function revogarConvite(id: string): Promise<EquipeState> {
 }
 
 /** Desativa ou reativa um membro. O histórico de despesas não é tocado. */
-export async function definirMembroAtivo(id: string, ativo: boolean): Promise<EquipeState> {
-  const ctx = await exigirAdmin();
+export async function definirMembroAtivo(
+  id: string,
+  ativo: boolean,
+  empresa: string,
+): Promise<EquipeState> {
+  const ctx = await exigirAdmin(empresa);
   if (!ctx.ok) return ctx;
 
   const parsed = z.object({ id: z.uuid(), ativo: z.boolean() }).safeParse({ id, ativo });
@@ -98,6 +109,7 @@ export async function definirMembroAtivo(id: string, ativo: boolean): Promise<Eq
   });
   if (error) {
     console.error("definirMembroAtivo: falha na RPC.", error.message);
+    revalidatePath("/admin/equipe");
     return { ok: false, error: mensagemDoBanco(error, "Não foi possível alterar o acesso.") };
   }
 

@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, PlusCircle, Receipt, Wallet } from "lucide-react";
 
 import { PageHeading } from "@/components/PageHeading";
+import { StatusBadge } from "@/components/admin/StatusBadges";
 import { AnalistaGastosChart } from "@/components/dashboard/AnalistaGastosChart";
 import { AnalistaPagoCard } from "@/components/dashboard/AnalistaPagoCard";
 import { Button } from "@/components/ui/button";
@@ -20,45 +22,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { resumirDoAnalista, somarPagas, totalizarPorDia } from "@/lib/agregacoes";
 import {
   getDespesasDoAnalista,
-  getGastosDiariosAnalista,
-  getResumoAnalista,
-  getTotalPagoAnalista,
+  getUltimasDespesasDoAnalista,
 } from "@/lib/data/analista";
 import { getUsuarioPerfil } from "@/lib/data/auth";
-import { formatarBRL, formatarData, labelStatus, labelTipo } from "@/lib/format";
+import { formatarBRL, formatarData, labelTipo } from "@/lib/format";
 import {
   mesAnterior,
   quinzenaAnterior,
   quinzenaAtual,
   ultimosDias,
+  type Periodo,
 } from "@/lib/periodo";
-import type { StatusDespesa } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
-const STATUS_CLASSES: Record<StatusDespesa, string> = {
-  PENDENTE:
-    "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
-  APROVADO:
-    "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300",
-  NEGADO:
-    "bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300",
-  PAGO: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
-};
-
-function StatusBadge({ status }: { status: StatusDespesa }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
-        STATUS_CLASSES[status],
-      )}
-    >
-      {labelStatus(status)}
-    </span>
-  );
-}
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function AnalistaDashboardPage() {
   // Recortes de período: gráfico (7 dias móveis vs. quinzena anterior fechada)
@@ -68,19 +47,20 @@ export default async function AnalistaDashboardPage() {
   const mesAnt = mesAnterior();
   const quinzenaCorrente = quinzenaAtual();
 
-  const [perfil, resumo, despesas, gastos7, gastosQuinzena, pagoQuinzena, pagoMes] =
-    await Promise.all([
-      getUsuarioPerfil(),
-      getResumoAnalista(),
-      getDespesasDoAnalista(),
-      getGastosDiariosAnalista(janela7),
-      getGastosDiariosAnalista(quinzenaAnt),
-      getTotalPagoAnalista(quinzenaAnt),
-      getTotalPagoAnalista(mesAnt),
-    ]);
+  // Os recortes se sobrepõem e cabem todos entre o início do mês anterior e o fim da
+  // quinzena atual: uma leitura só, e cada bloco filtra a sua parte.
+  const [perfil, despesas, ultimasDespesas] = await Promise.all([
+    getUsuarioPerfil(),
+    getDespesasDoAnalista({ ...quinzenaCorrente, inicio: mesAnt.inicio }),
+    getUltimasDespesasDoAnalista(5),
+  ]);
+  const noPeriodo = ({ inicio, fim }: Periodo) =>
+    despesas.filter((d) => d.data >= inicio && d.data <= fim);
+
+  const daQuinzenaAnterior = noPeriodo(quinzenaAnt);
+  const resumo = resumirDoAnalista(noPeriodo(quinzenaCorrente));
   const vazio = resumo.quantidade === 0;
   const primeiroNome = perfil.nome.split(/\s+/)[0];
-  const ultimasDespesas = despesas.slice(0, 5);
 
   return (
     <>
@@ -97,8 +77,8 @@ export default async function AnalistaDashboardPage() {
         }
       />
 
-      {/* Hero Metric — elemento de maior peso visual (UI_UX_Guidelines §2.1). */}
-      <Card className="overflow-hidden border-primary/20 bg-gradient-to-br from-accent to-card shadow-sm">
+      {/* Elemento de maior peso visual da tela. */}
+      <Card className="shadow-sm">
         <CardHeader>
           <CardDescription className="flex items-center gap-2">
             <Wallet className="size-4" />
@@ -108,36 +88,38 @@ export default async function AnalistaDashboardPage() {
             {formatarBRL(resumo.totalQuinzena)}
           </CardTitle>
         </CardHeader>
-        {/* Card focado apenas no valor total. A contagem de lançamentos foi
-            movida para o mini-card da coluna direita. O CTA de "primeiro
-            lançamento" só aparece quando o ciclo está vazio. */}
+        {/* Card focado apenas no valor total; a contagem fica no mini-card da coluna
+            direita. Com o total zerado, explica por quê e diz o próximo passo. */}
         {vazio && (
           <CardContent>
             <p className="text-sm text-muted-foreground">
-              Você ainda não tem lançamentos neste ciclo.{" "}
+              {resumo.negadas === 0
+                ? "Você ainda não tem lançamentos nesta quinzena."
+                : resumo.negadas === 1
+                  ? "O único lançamento desta quinzena foi negado."
+                  : `Os ${resumo.negadas} lançamentos desta quinzena foram negados.`}{" "}
               <Link
-                href="/analista/lancamento"
-                className="font-medium text-primary underline-offset-4 hover:underline"
+                href={resumo.negadas === 0 ? "/analista/lancamento" : "/analista/historico"}
+                className="font-medium text-primary underline underline-offset-4"
               >
-                Registrar o primeiro
+                {resumo.negadas === 0 ? "Registrar o primeiro" : "Ver o motivo no histórico"}
               </Link>
-              .
             </p>
           </CardContent>
         )}
       </Card>
 
-      {/* Seção principal: gráfico ocupa ~66% (2/3) e é o elemento dominante; a
-          coluna direita (1/3) é um stack vertical. O grid estica as colunas à
+      {/* Seção principal: gráfico ocupa 3/5 e é o elemento dominante; a
+          coluna direita (2/5) é um stack vertical. O grid estica as colunas à
           mesma altura (definida pelo gráfico). Na direita, o card de reembolso
           é fit-content no topo e o mini-card cresce (`flex-1`) até encostar a
           base exatamente na base do gráfico — sem ultrapassar. Empilha no
           mobile. */}
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <div className="lg:col-span-3">
           <AnalistaGastosChart
-            seteDias={gastos7}
-            quinzena={gastosQuinzena}
+            seteDias={totalizarPorDia(noPeriodo(janela7))}
+            quinzena={totalizarPorDia(daQuinzenaAnterior)}
             rotuloQuinzena={quinzenaAnt.rotulo}
           />
         </div>
@@ -145,8 +127,11 @@ export default async function AnalistaDashboardPage() {
         <div className="flex h-full flex-col gap-4 lg:col-span-2">
           {/* Já reembolsado — altura só do conteúdo (fit-content), no topo. */}
           <AnalistaPagoCard
-            quinzena={{ total: pagoQuinzena, rotulo: quinzenaAnt.rotulo }}
-            mes={{ total: pagoMes, rotulo: mesAnt.rotulo }}
+            quinzena={{
+              total: somarPagas(daQuinzenaAnterior),
+              rotulo: quinzenaAnt.rotulo,
+            }}
+            mes={{ total: somarPagas(noPeriodo(mesAnt)), rotulo: mesAnt.rotulo }}
           />
 
           {/* Mini-card: total de lançamentos da quinzena atual. `flex-1` +
@@ -163,13 +148,20 @@ export default async function AnalistaDashboardPage() {
               <p className="text-xs text-muted-foreground">
                 quinzena atual · {quinzenaCorrente.rotulo}
               </p>
+              {resumo.negadas > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {resumo.negadas === 1
+                    ? "1 negado, fora da contagem"
+                    : `${resumo.negadas} negados, fora da contagem`}
+                </p>
+              )}
             </CardHeader>
           </Card>
         </div>
       </div>
 
       <div className="space-y-4">
-        <h3 className="text-lg font-bold text-foreground">Últimos Lançamentos</h3>
+        <h2 className="text-lg font-bold text-foreground">Últimos Lançamentos</h2>
 
         {ultimasDespesas.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border p-8 text-center bg-card">
@@ -198,7 +190,7 @@ export default async function AnalistaDashboardPage() {
                       <TableCell className="w-[150px] font-medium text-foreground">
                         {labelTipo(d.tipo)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="min-w-32 wrap-anywhere whitespace-normal">
                         {d.origem === "—" && d.destino === "—" ? (
                           <span className="text-xs text-muted-foreground">—</span>
                         ) : (
@@ -231,7 +223,7 @@ export default async function AnalistaDashboardPage() {
                       <p className="text-sm font-semibold tabular-nums">
                         {formatarData(d.data)}
                       </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
+                      <p className="mt-1 text-xs wrap-anywhere text-muted-foreground">
                         {d.origem === "—" && d.destino === "—"
                           ? labelTipo(d.tipo)
                           : `${d.origem} → ${d.destino}`}

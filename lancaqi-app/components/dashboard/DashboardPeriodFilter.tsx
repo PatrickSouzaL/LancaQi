@@ -11,7 +11,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+// Datas de `lib/datas`: `lib/periodo` traria o Zod para o navegador.
+import { hojeISO } from "@/lib/datas";
 import type { PeriodoDashboard } from "@/lib/periodo";
+import { cn } from "@/lib/utils";
 
 const OPCOES: { valor: PeriodoDashboard; label: string }[] = [
   { valor: "atual", label: "Quinzena atual" },
@@ -21,7 +24,7 @@ const OPCOES: { valor: PeriodoDashboard; label: string }[] = [
 ];
 
 /**
- * Seletor de período do Dashboard (canto superior esquerdo). Escreve o estado
+ * Seletor de período do Dashboard. Escreve o estado
  * na URL (`?period=` ou `?from=&to=`) para que o Server Component reagregue no
  * servidor — nenhuma soma acontece no cliente. Espelha o padrão de URL-params
  * do `AuditoriaClient` (router.replace + useTransition, sem scroll jump).
@@ -68,13 +71,23 @@ export function DashboardPeriodFilter({
   }
 
   function onRangeChange({ de, ate }: { de: string | null; ate: string | null }) {
-    aplicar({ period: "custom", from: de, to: ate });
+    // O painel soma um intervalo fechado: só com o início, ele vai até hoje.
+    const hoje = hojeISO();
+    const fim = ate ?? (de && (de > hoje ? de : hoje));
+    aplicar({ period: "custom", from: de, to: fim });
   }
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center" aria-busy={pendente}>
+    <div
+      // Os controles só mostram a nova escolha quando o servidor responde.
+      className={cn(
+        "flex shrink-0 flex-col gap-2 transition-opacity xl:flex-row xl:items-center",
+        pendente && "opacity-60",
+      )}
+      aria-busy={pendente}
+    >
       <Select value={chave} onValueChange={onPresetChange}>
-        <SelectTrigger className="!h-10 w-full sm:w-52" aria-label="Período">
+        <SelectTrigger className="h-11! w-full sm:h-10! sm:w-64 xl:w-52" aria-label="Período">
           <SelectValue placeholder="Período" />
         </SelectTrigger>
         <SelectContent>
@@ -91,7 +104,7 @@ export function DashboardPeriodFilter({
           de={from}
           ate={to}
           onChange={onRangeChange}
-          className="h-10 w-full sm:w-72"
+          className="h-11 w-full sm:h-10 sm:w-64"
           placeholder="Escolha as datas"
         />
       )}

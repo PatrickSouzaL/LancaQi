@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,6 +12,18 @@ import {
   useDespesasOrdenadas,
 } from "@/components/admin/OrdenacaoDespesas";
 import { StatusBadge, TipoBadge } from "@/components/admin/StatusBadges";
+import { useEmpresaExibida } from "@/components/EmpresaAtiva";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,6 +34,7 @@ import {
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  COLUNA_LARGA,
   Table,
   TableBody,
   TableCell,
@@ -28,67 +42,74 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { avisarErro, executarAcao } from "@/lib/acao-cliente";
+import { somar } from "@/lib/agregacoes";
 import { formatarBRL, formatarData, formatarKm } from "@/lib/format";
+import type { ModoFechamento } from "@/lib/periodo";
 import type { Despesa } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const TITULO: Record<ModoFechamento, string> = {
+  atual: "Despesas Aprovadas",
+  anterior: "Despesas Aprovadas do Período",
+  atrasadas: "Despesas Atrasadas",
+};
 
 /**
  * Consolidação das despesas para pagamento em lote no Fechamento.
  *
- * O total selecionado é somado em tempo real (useMemo) apenas para feedback
- * de UI. No alvo, a marcação roda numa Server Action que valida o papel e
- * processa os uuids server-side — a lista de IDs do cliente nunca é autoritativa
- * (a RLS é a barreira final).
+ * A lista só contém despesas que passaram pelo gate de aprovação. Na quinzena vigente e
+ * nas atrasadas, todas as linhas são APROVADO (aguardando pagamento). Na quinzena
+ * anterior entram também as PAGO: a coluna Status aparece e só as APROVADO ficam
+ * selecionáveis, permitindo pagar em lote o que foi aprovado depois da virada.
  *
- * Em ambos os modos a lista só contém despesas que passaram pelo gate de
- * aprovação — PENDENTE e NEGADO ficam de fora do fechamento mesmo depois de a
- * quinzena virar. Na quinzena vigente todas as linhas são APROVADO (aguardando
- * pagamento). Em `consulta` (quinzena anterior) entram também as PAGO: a coluna
- * Status aparece e só as APROVADO ficam selecionáveis, permitindo pagar em lote
- * o que foi aprovado depois da virada. O export (CSV) cobre a quinzena exibida.
+ * PAGO não tem volta, então o pagamento passa por uma confirmação com a quantidade e o
+ * total. Os ids do cliente não são autoritativos: a action só paga APROVADO da empresa.
  */
 export function FechamentoClient({
-  pendentes,
-  consulta = false,
-  queryPeriodo = "",
+  despesas,
+  modo,
+  queryExport,
 }: {
-  pendentes: Despesa[];
-  consulta?: boolean;
-  /** `"?periodo=anterior"` no modo consulta; vazio na quinzena vigente. */
-  queryPeriodo?: string;
+  despesas: Despesa[];
+  modo: ModoFechamento;
+  /** Recorte e empresa exibidos, para o arquivo cobrir o que está na tela. */
+  queryExport: string;
 }) {
+  const empresa = useEmpresaExibida();
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [confirmando, setConfirmando] = useState(false);
+  // Fixado ao abrir a confirmação: paga exatamente o que o diálogo mostrou.
+  const [lote, setLote] = useState<Despesa[]>([]);
   const [processando, startTransition] = useTransition();
+  const tituloRef = useRef<HTMLDivElement>(null);
+  const gatilhoRef = useRef<HTMLButtonElement>(null);
+
+  const consulta = modo === "anterior";
 
   // Ordenação client-side (headers clicáveis). Padrão: data desc.
-  const { ordenadas, ordenacao, alternar } = useDespesasOrdenadas(pendentes);
+  const { ordenadas, ordenacao, alternar } = useDespesasOrdenadas(despesas);
 
   // Só APROVADO é pagável; as PAGO da consulta ficam apenas como leitura.
   const selecionaveis = useMemo(
-    () => pendentes.filter((d) => d.status === "APROVADO"),
-    [pendentes],
+    () => despesas.filter((d) => d.status === "APROVADO"),
+    [despesas],
   );
 
-  const totalSelecionado = useMemo(
-    () =>
-      pendentes
-        .filter((d) => selecionados.has(d.id))
-        .reduce((soma, d) => soma + d.valor_calculado, 0),
-    [pendentes, selecionados],
+  // A seleção vale só para o que está na tela: ids que saíram da lista não contam.
+  const marcadas = useMemo(
+    () => selecionaveis.filter((d) => selecionados.has(d.id)),
+    [selecionaveis, selecionados],
   );
 
-  // Total de todo o período (exibido no modo consulta).
-  const totalPeriodo = useMemo(
-    () => pendentes.reduce((soma, d) => soma + d.valor_calculado, 0),
-    [pendentes],
-  );
+  const resumoSelecao = `${marcadas.length} ${
+    marcadas.length === 1 ? "selecionada" : "selecionadas"
+  } (${formatarBRL(somar(marcadas, (d) => d.valor_calculado))})`;
 
-  const todosMarcados =
-    selecionaveis.length > 0 && selecionados.size === selecionaveis.length;
-  const headerState: boolean | "indeterminate" = todosMarcados
-    ? true
-    : selecionados.size > 0
-      ? "indeterminate"
-      : false;
+  const headerState: boolean | "indeterminate" =
+    marcadas.length === 0
+      ? false
+      : marcadas.length === selecionaveis.length || "indeterminate";
 
   function alternarTodos(marcado: boolean | "indeterminate") {
     setSelecionados(
@@ -105,83 +126,144 @@ export function FechamentoClient({
     });
   }
 
-  function pagarSelecionados() {
-    const ids = [...selecionados];
-    if (ids.length === 0) return;
+  function aoMudarConfirmacao(aberto: boolean) {
+    if (processando) return;
+    if (aberto) setLote(marcadas);
+    setConfirmando(aberto);
+  }
+
+  function pagarLote(e: React.MouseEvent) {
+    e.preventDefault();
     startTransition(async () => {
-      const resultado = await marcarLotePago(ids);
-      if (resultado.ok) {
+      const resultado = await executarAcao(() =>
+        marcarLotePago(
+          lote.map((d) => d.id),
+          empresa.id,
+        ),
+      );
+      setConfirmando(false);
+      if (!resultado.ok) {
+        avisarErro(resultado.error);
+        return;
+      }
+      setSelecionados(new Set());
+      if (resultado.aviso) {
+        toast.warning(resultado.aviso);
+      } else {
         toast.success(
           resultado.atualizadas === 1
             ? "1 despesa marcada como paga."
             : `${resultado.atualizadas} despesas marcadas como pagas.`,
         );
-        setSelecionados(new Set());
-      } else {
-        toast.error(resultado.error);
       }
     });
   }
 
   return (
     <Card className="shadow-sm">
-      <CardHeader className="flex-row items-center justify-between gap-4">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <CardTitle>
-            {consulta ? "Despesas Aprovadas do Período" : "Despesas Aprovadas"}
+          <CardTitle ref={tituloRef} tabIndex={-1} className="outline-none">
+            {TITULO[modo]}
           </CardTitle>
           <CardDescription>
             {consulta ? (
               <>
-                {pendentes.length} lançamentos • {formatarBRL(totalPeriodo)}{" "}
-                aprovados no período
-                {selecionaveis.length > 0 && (
-                  <>
-                    {" "}
-                    • {selecionados.size} selecionadas (
-                    {formatarBRL(totalSelecionado)})
-                  </>
-                )}
+                {despesas.length}{" "}
+                {despesas.length === 1 ? "lançamento" : "lançamentos"} •{" "}
+                {formatarBRL(somar(despesas, (d) => d.valor_calculado))} aprovados
+                no período
+                {selecionaveis.length > 0 && <> • {resumoSelecao}</>}
               </>
             ) : (
               <>
-                {pendentes.length} aprovadas • {selecionados.size} selecionadas (
-                {formatarBRL(totalSelecionado)})
+                {despesas.length} {despesas.length === 1 ? "aprovada" : "aprovadas"}{" "}
+                • {resumoSelecao}
               </>
             )}
           </CardDescription>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" asChild>
-            {/* Download server-side (GET autenticado): despesas da quinzena
-                exibida (vigente = pendentes; consulta = todo o período). */}
-            <a href={`/admin/fechamento/export${queryPeriodo}`} download>
-              Exportar CSV
-            </a>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild className="h-11 sm:h-8">
+            <a href={`/admin/fechamento/export?${queryExport}`}>Exportar CSV</a>
           </Button>
           {selecionaveis.length > 0 && (
-            <Button
-              disabled={selecionados.size === 0 || processando}
-              onClick={pagarSelecionados}
-            >
-              {processando ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  Processando...
-                </>
-              ) : (
-                "Marcar como Pagos"
-              )}
-            </Button>
+            <AlertDialog open={confirmando} onOpenChange={aoMudarConfirmacao}>
+              <AlertDialogTrigger asChild>
+                <Button
+                  ref={gatilhoRef}
+                  disabled={marcadas.length === 0 || processando}
+                  className="h-11 sm:h-8"
+                >
+                  Marcar como pagas
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent
+                onCloseAutoFocus={(e) => {
+                  // Depois de pagar, o botão some ou fica desabilitado e não recebe foco.
+                  if (gatilhoRef.current?.disabled === false) return;
+                  e.preventDefault();
+                  tituloRef.current?.focus();
+                }}
+              >
+                <AlertDialogHeader>
+                  <AlertDialogTitle>
+                    {lote.length === 1
+                      ? "Marcar 1 despesa como paga?"
+                      : `Marcar ${lote.length} despesas como pagas?`}
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Total de{" "}
+                    <span className="font-medium text-foreground tabular-nums">
+                      {formatarBRL(somar(lote, (d) => d.valor_calculado))}
+                    </span>
+                    . Esta ação não pode ser desfeita.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel
+                    disabled={processando}
+                    className="h-11 sm:h-8"
+                  >
+                    Cancelar
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={pagarLote}
+                    disabled={processando}
+                    className="h-11 sm:h-8"
+                  >
+                    {processando ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        Processando...
+                      </>
+                    ) : (
+                      "Marcar como pagas"
+                    )}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
         </div>
       </CardHeader>
       <CardContent>
-        {pendentes.length === 0 ? (
+        {despesas.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            {consulta
-              ? "Nenhuma despesa aprovada no período."
-              : "Nenhuma despesa aprovada para pagamento."}
+            {modo === "atual" && (
+              <>
+                Nenhuma despesa aprovada para pagamento.{" "}
+                <Link
+                  href="/admin/aprovacoes"
+                  className="inline-block py-0.5 font-medium text-primary underline underline-offset-4"
+                >
+                  Ver Aprovações
+                </Link>
+              </>
+            )}
+            {modo === "anterior" && "Nenhuma despesa aprovada no período."}
+            {modo === "atrasadas" &&
+              "Nenhuma despesa atrasada para pagar."}
           </p>
         ) : (
           <Table>
@@ -191,11 +273,11 @@ export function FechamentoClient({
                   <Checkbox
                     checked={headerState}
                     onCheckedChange={alternarTodos}
-                    aria-label="Selecionar todos"
+                    aria-label="Selecionar todas"
                     disabled={selecionaveis.length === 0}
                   />
                 </TableHead>
-                {consulta && <TableHead>Status</TableHead>}
+                {consulta && <TableHead className={COLUNA_LARGA}>Status</TableHead>}
                 <CabecalhoOrdenavel
                   chave="usuario_nome"
                   ordenacao={ordenacao}
@@ -207,6 +289,7 @@ export function FechamentoClient({
                   chave="data"
                   ordenacao={ordenacao}
                   onOrdenar={alternar}
+                  className={COLUNA_LARGA}
                 >
                   Data
                 </CabecalhoOrdenavel>
@@ -214,6 +297,7 @@ export function FechamentoClient({
                   chave="tipo"
                   ordenacao={ordenacao}
                   onOrdenar={alternar}
+                  className={COLUNA_LARGA}
                 >
                   Tipo
                 </CabecalhoOrdenavel>
@@ -222,6 +306,7 @@ export function FechamentoClient({
                   ordenacao={ordenacao}
                   onOrdenar={alternar}
                   align="right"
+                  className={COLUNA_LARGA}
                 >
                   KM
                 </CabecalhoOrdenavel>
@@ -250,25 +335,32 @@ export function FechamentoClient({
                         <Checkbox
                           checked={marcado}
                           onCheckedChange={(v) => alternarUm(d.id, v)}
-                          aria-label={`Selecionar despesa de ${d.usuario_nome}`}
+                          aria-label={`Selecionar despesa de ${d.usuario_nome}, ${formatarData(d.data)}, ${formatarBRL(d.valor_calculado)}`}
                         />
                       )}
                     </TableCell>
                     {consulta && (
-                      <TableCell>
+                      <TableCell className={COLUNA_LARGA}>
                         <StatusBadge status={d.status} />
                       </TableCell>
                     )}
                     <TableCell>
-                      <AnalistaCell nome={d.usuario_nome} />
+                      <AnalistaCell nome={d.usuario_nome}>
+                        {formatarData(d.data)}
+                        <TipoBadge tipo={d.tipo} />
+                        {d.quantidade_km > 0 && formatarKm(d.quantidade_km)}
+                        {consulta && <StatusBadge status={d.status} />}
+                      </AnalistaCell>
                     </TableCell>
-                    <TableCell className="tabular-nums text-muted-foreground">
+                    <TableCell
+                      className={cn("tabular-nums text-muted-foreground", COLUNA_LARGA)}
+                    >
                       {formatarData(d.data)}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={COLUNA_LARGA}>
                       <TipoBadge tipo={d.tipo} />
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
                       {formatarKm(d.quantidade_km)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums font-medium">

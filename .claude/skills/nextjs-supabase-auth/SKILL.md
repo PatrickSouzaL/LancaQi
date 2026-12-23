@@ -20,10 +20,13 @@ Ameaças: `docs/02-seguranca/threat-model.md`. Painéis: `docs/03-runbooks/auth-
 | Destino pós-login | `lib/auth/destino.ts` (`destinoPosLogin`, `destinoSeguro`) |
 | Conta, empresas e empresa ativa | `lib/auth/perfil.ts` (`lerAcesso`) |
 | Volta ao convite após confirmar o e-mail | `lib/auth/retorno.ts` |
-| Zod e política de senha | `lib/auth/schemas.ts` |
+| Política de senha (tela e servidor) | `lib/auth/senha.ts` |
+| Zod dos formulários | `lib/auth/schemas.ts` |
+| Encerrar sessão, mesmo com o Auth fora do ar | `lib/auth/sessao.ts` |
+| Campo de senha, envio e reenvio de e-mail | `components/auth/CampoSenha.tsx`, `FluxoPorEmail.tsx` |
 | OAuth e flag do Azure | `components/auth/OAuthButtons.tsx` |
 | Actions | `app/actions/auth-actions.ts` |
-| PKCE e links de e-mail | `app/auth/callback/route.ts`, `app/auth/confirm/route.ts` |
+| PKCE e links de e-mail | `app/auth/callback/route.ts`, `app/auth/confirm/page.tsx` |
 | Empresa e equipe | `app/actions/empresa-actions.ts`, `app/actions/equipe-actions.ts` → funções do banco |
 | URL canônica | `lib/url.ts` |
 
@@ -49,20 +52,21 @@ empresa, `next` validado por `destinoSeguro` ou a rota inicial do papel. Nunca c
 
 ## E-mail e senha
 
-- Server Actions com Zod: `entrarComSenha`, `cadastrar`, `solicitarRecuperacao`, `redefinirSenha`.
+- Server Actions com Zod: `entrarComSenha`, `cadastrar`, `reenviarConfirmacao`, `confirmarLink`, `solicitarRecuperacao`,
+  `redefinirSenha`.
 - Política espelhada no Supabase: mínimo de 12 caracteres, com maiúscula, minúscula, número e símbolo.
-- Resposta idêntica para conta existente, inexistente ou não confirmada.
+- Resposta idêntica para conta existente, inexistente ou não confirmada. No envio de e-mail, o erro 5xx também não é informado: só
+  acontece quando havia para quem enviar.
 - O cadastro envia apenas `nome`, `email` e `senha`. Ignore qualquer outro campo.
 
 ## `/auth/confirm`
 
+- É uma página: abrir não consome o token. O botão chama a action `confirmarLink`, que faz o `verifyOtp`. Não volte a um Route
+  Handler com `GET`: verificadores de e-mail abrem o link antes da pessoa.
 - Valida `token_hash` e `type` com Zod (`signup`, `email`, `recovery`).
-- Chama `supabase.auth.verifyOtp({ type, token_hash })`.
+- Com sessão aberta, mostra o e-mail conectado e avisa que continuar troca de conta.
 - `recovery` marca a sessão (`lib/auth/recuperacao.ts`) e vai para `/redefinir-senha`; nenhum destino vem da URL.
-- `HEAD` responde 200 sem consumir o token.
 - Falha leva a `/login` com código de erro genérico, nunca a mensagem do Supabase.
-- Scanners de e-mail podem abrir o link antes do usuário e consumir o token. A tela de erro deve
-  orientar a entrar normalmente ou pedir um novo link.
 
 ## Pre-account takeover
 

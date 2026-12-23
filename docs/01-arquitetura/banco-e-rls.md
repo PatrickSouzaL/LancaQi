@@ -2,15 +2,15 @@
 title: Banco de dados e RLS
 type: arquitetura
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, banco, rls, postgres]
 ---
 
 # Banco de dados e RLS
 
 Fonte: `lancaqi-app/supabase/migrations/`. A inicial (`20261113000000`) é um dump do schema `public`; as da Fase 2 e a
-multi-tenant vêm em seguida. Este documento descreve o resultado de **todas**. Enquanto o bloco B do
-[[03-runbooks/auth-multi-provider|runbook]] não for executado, a produção segue só com a inicial.
+multi-tenant vêm em seguida. Este documento descreve o resultado de **todas**. Todas estão aplicadas em produção, segundo quem
+administra o projeto; o repositório não tem como conferir.
 
 | Ordem | Arquivo em `lancaqi-app/supabase/migrations/` | Conteúdo |
 | --- | --- | --- |
@@ -95,6 +95,10 @@ Os privilégios também foram reduzidos: `anon` não tem nenhum, e `organizacao_
 
 1. A exclusão de uma despesa pelo gestor remove também a trilha de decisões.
 2. `marcarLotePago` não grava registro em `despesas_aprovacoes`.
+3. O trigger não trava `cliente_id` em despesa já decidida: pela API, um gestor consegue trocar.
+4. O trigger não confere a data: os limites de futuro, 3 dias e 1 ano só existem na aplicação.
+
+As três primeiras têm migration pronta em [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]].
 
 ## Testes
 
@@ -102,8 +106,9 @@ Aplicam as migrations duas vezes em um PostgreSQL em memória (PGlite):
 
 - `supabase/tests/rls.test.mjs`: dados legados, papéis dentro da empresa e ciclo da despesa.
 - `supabase/tests/tenant.test.mjs`: isolamento entre empresas, convites e equipe.
+- `supabase/tests/calculo.test.mjs`: o trigger e `lib/calculo.ts` chegam ao mesmo centavo.
 
- Como rodar: [[03-runbooks/ambiente-local-e-deploy|Ambiente local]].
+Como rodar: [[03-runbooks/ambiente-local-e-deploy|Ambiente local]].
 
 ## Convenções
 

@@ -132,11 +132,6 @@ export function usaValorDeclarado(tipo: TipoDespesa): boolean {
   return categoriaDe(tipo) === "DESPESA";
 }
 
-/** Descrição (texto livre p/ detalhar hotel, item, motivo): tipos de DESPESA. */
-export function usaDescricao(tipo: TipoDespesa): boolean {
-  return categoriaDe(tipo) === "DESPESA";
-}
-
 /**
  * Descrição OBRIGATÓRIA: tipos de DESPESA. Ao selecionar uma despesa o usuário
  * precisa detalhá-la (especialmente "Outros", que não tem campo próprio). Nos
@@ -158,8 +153,8 @@ export interface OpcaoTipo {
 /** Opções do 2º select quando a categoria é "Deslocamento". */
 export const OPCOES_DESLOCAMENTO: OpcaoTipo[] = [
   { valor: "ESCRITORIO", label: "Escritório (presencial)" },
-  { valor: "MOTO", label: "Cliente — Moto" },
-  { valor: "CARRO", label: "Cliente — Carro" },
+  { valor: "MOTO", label: "Cliente (moto)" },
+  { valor: "CARRO", label: "Cliente (carro)" },
 ];
 
 /** Opções do 2º select quando a categoria é "Despesa". */

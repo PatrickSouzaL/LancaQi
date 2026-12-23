@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -72,6 +72,9 @@ const PROVEDORES: {
  */
 const AZURE_ATIVO = process.env.NEXT_PUBLIC_AUTH_AZURE_ENABLED === "true";
 
+/** Prazo para o navegador sair da página antes de liberar os botões de novo. */
+const ESPERA_REDIRECT_MS = 8000;
+
 /**
  * Botões de login OAuth. O primeiro acesso por aqui também cria a conta, que
  * nasce sem empresa. `next` é o destino pós-login, validado no callback.
@@ -79,6 +82,22 @@ const AZURE_ATIVO = process.env.NEXT_PUBLIC_AUTH_AZURE_ENABLED === "true";
 export function OAuthButtons({ next }: { next?: string }) {
   const [carregando, setCarregando] = useState<Provedor | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+
+  // Quem interrompe o redirecionamento, ou volta do provedor e recebe a página guardada
+  // pelo navegador, encontraria todos os botões travados.
+  useEffect(() => {
+    if (!carregando) return;
+    const liberar = () => setCarregando(null);
+    const aoVoltar = (e: PageTransitionEvent) => {
+      if (e.persisted) liberar();
+    };
+    const prazo = setTimeout(liberar, ESPERA_REDIRECT_MS);
+    window.addEventListener("pageshow", aoVoltar);
+    return () => {
+      clearTimeout(prazo);
+      window.removeEventListener("pageshow", aoVoltar);
+    };
+  }, [carregando]);
 
   async function entrar(provedor: Provedor, escopos?: string) {
     setErro(null);
@@ -122,13 +141,13 @@ export function OAuthButtons({ next }: { next?: string }) {
           >
             {carregando === id ? (
               <>
-                <Loader2 className="size-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin" aria-hidden />
                 Redirecionando...
               </>
             ) : (
               <>
                 <Icone />
-                Entrar com {nome}
+                Continuar com {nome}
               </>
             )}
           </Button>

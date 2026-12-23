@@ -107,6 +107,13 @@ export function CabecalhoOrdenavel({
 
   return (
     <TableHead
+      aria-sort={
+        !ativo
+          ? "none"
+          : ordenacao.direcao === "asc"
+            ? "ascending"
+            : "descending"
+      }
       className={cn(
         align === "right" && "text-right",
         align === "center" && "text-center",
@@ -116,9 +123,8 @@ export function CabecalhoOrdenavel({
       <button
         type="button"
         onClick={() => onOrdenar(chave)}
-        aria-pressed={ativo}
         className={cn(
-          "inline-flex select-none items-center gap-1 transition-colors hover:text-foreground",
+          "inline-flex h-11 items-center gap-1 transition-colors select-none hover:text-foreground sm:h-10",
           align === "right" && "flex-row-reverse",
         )}
       >
@@ -126,7 +132,7 @@ export function CabecalhoOrdenavel({
         <Icone
           className={cn(
             "size-3.5 shrink-0",
-            ativo ? "text-foreground" : "text-muted-foreground/40",
+            ativo ? "text-foreground" : "text-muted-foreground/80",
           )}
         />
       </button>

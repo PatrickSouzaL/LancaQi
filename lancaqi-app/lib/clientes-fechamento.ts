@@ -6,5 +6,5 @@
  * Cliente interno é dado de cadastro (`clientes.interno`), não regra de código.
  */
 
-/** Sentinela do agrupamento das pendentes sem cliente vinculado. */
+/** Sentinela do agrupamento das despesas sem cliente vinculado. */
 export const SEM_CLIENTE_ID = "__sem_cliente__";

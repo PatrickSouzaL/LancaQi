@@ -1,9 +1,11 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { exigirAdmin } from "@/lib/data/guards";
+import { arredondar, VALOR_MAXIMO } from "@/lib/calculo";
+import { exigirAdmin, type AcessoContext } from "@/lib/data/guards";
 
 /**
  * Server Actions administrativas. Mesma disciplina de `criarDespesa`:
@@ -16,8 +18,11 @@ import { exigirAdmin } from "@/lib/data/guards";
  */
 
 export type ActionState =
-  | { ok: true; message?: string }
+  /** `aviso`: a operação foi gravada, mas algo pede atenção. */
+  | { ok: true; message?: string; aviso?: string }
   | { ok: false; error: string };
+
+type GestorContext = Extract<AcessoContext, { ok: true }>;
 
 /** Revalida todas as telas afetadas por uma mudança de status de despesa. */
 function revalidarDespesas() {
@@ -39,6 +44,14 @@ function revalidarDespesas() {
 
 const IdSchema = z.string().uuid("Identificador inválido.");
 
+/** Despesa a aprovar e o `valor_calculado` que o gestor viu na tela. */
+const ItemAprovacaoSchema = z.object({
+  id: z.uuid(),
+  valor: z.number().min(0).max(VALOR_MAXIMO),
+});
+
+export type ItemAprovacao = z.infer<typeof ItemAprovacaoSchema>;
+
 const NegarSchema = z.object({
   id: z.string().uuid("Identificador inválido."),
   motivo: z
@@ -48,17 +61,56 @@ const NegarSchema = z.object({
     .max(1000, "O motivo deve ter no máximo 1000 caracteres."),
 });
 
-export async function aprovarDespesa(id: string): Promise<ActionState> {
-  const ctx = await exigirAdmin();
+const AVISO_TRILHA =
+  "A decisão foi gravada, mas o registro na trilha de auditoria falhou.";
+
+/**
+ * Registra a decisão na trilha (a RLS restringe o INSERT à gestão da empresa). A despesa
+ * já mudou de status quando isto roda: se falhar duas vezes, resta avisar quem decidiu.
+ */
+async function registrarNaTrilha(
+  ctx: GestorContext,
+  acao: "APROVADA" | "NEGADA" | "REVERTIDA",
+  ids: string[],
+  motivo?: string,
+): Promise<boolean> {
+  const registros = ids.map((id) => ({
+    id: randomUUID(),
+    despesa_id: id,
+    organizacao_id: ctx.organizacaoId,
+    aprovador_id: ctx.userId,
+    acao,
+    motivo: motivo ?? null,
+  }));
+
+  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+    const { error } = await ctx.supabase.from("despesas_aprovacoes").insert(registros);
+    // Os ids se repetem de propósito: chave duplicada na segunda tentativa significa que
+    // a primeira gravou e só a resposta se perdeu.
+    if (!error || (tentativa === 2 && error.code === "23505")) return true;
+    console.error(
+      `registrarNaTrilha: falha no INSERT (${acao}, tentativa ${tentativa}).`,
+      error.message,
+    );
+  }
+  return false;
+}
+
+export async function aprovarDespesa(
+  item: ItemAprovacao,
+  empresa: string,
+): Promise<ActionState> {
+  const ctx = await exigirAdmin(empresa);
   if (!ctx.ok) return ctx;
 
-  const parsed = IdSchema.safeParse(id);
+  const parsed = ItemAprovacaoSchema.safeParse(item);
   if (!parsed.success) {
-    return { ok: false, error: "Identificador inválido." };
+    return { ok: false, error: "Dados inválidos." };
   }
 
-  // Só transiciona PENDENTE → APROVADO (idempotente; não "reabre" nada). O
-  // `select("id")` confirma se a linha realmente mudou antes de logar a decisão.
+  // Só transiciona PENDENTE → APROVADO (idempotente; não "reabre" nada), e só com o
+  // valor que o gestor viu: o analista pode editar a despesa enquanto ela está na fila.
+  // O `select("id")` confirma se a linha realmente mudou antes de logar a decisão.
   const { data, error } = await ctx.supabase
     .from("despesas")
     .update({
@@ -66,9 +118,10 @@ export async function aprovarDespesa(id: string): Promise<ActionState> {
       aprovador_id: ctx.userId,
       decidido_em: new Date().toISOString(),
     })
-    .eq("id", parsed.data)
+    .eq("id", parsed.data.id)
     .eq("organizacao_id", ctx.organizacaoId)
     .eq("status", "PENDENTE")
+    .eq("valor_calculado", parsed.data.valor.toFixed(2))
     .select("id");
 
   if (error) {
@@ -78,31 +131,26 @@ export async function aprovarDespesa(id: string): Promise<ActionState> {
 
   const alterou = (data as { id: string }[] | null)?.length ?? 0;
   if (alterou === 0) {
-    return { ok: false, error: "A despesa não está mais pendente." };
+    revalidarDespesas();
+    return {
+      ok: false,
+      error: "A despesa mudou ou já foi decidida. Confira o valor atualizado.",
+    };
   }
 
-  // Trilha de auditoria (a RLS restringe o INSERT à gestão da empresa).
-  const { error: logError } = await ctx.supabase
-    .from("despesas_aprovacoes")
-    .insert({
-      despesa_id: parsed.data,
-      organizacao_id: ctx.organizacaoId,
-      aprovador_id: ctx.userId,
-      acao: "APROVADA",
-    });
-  if (logError) {
-    console.error("aprovarDespesa: falha ao registrar auditoria.", logError.message);
-  }
-
+  const naTrilha = await registrarNaTrilha(ctx, "APROVADA", [parsed.data.id]);
   revalidarDespesas();
-  return { ok: true, message: "Despesa aprovada." };
+  return naTrilha
+    ? { ok: true, message: "Despesa aprovada." }
+    : { ok: true, aviso: AVISO_TRILHA };
 }
 
 export async function negarDespesa(
   id: string,
   motivo: string,
+  empresa: string,
 ): Promise<ActionState> {
-  const ctx = await exigirAdmin();
+  const ctx = await exigirAdmin(empresa);
   if (!ctx.ok) return ctx;
 
   const parsed = NegarSchema.safeParse({ id, motivo });
@@ -136,28 +184,27 @@ export async function negarDespesa(
 
   const alterou = (data as { id: string }[] | null)?.length ?? 0;
   if (alterou === 0) {
+    revalidarDespesas();
     return { ok: false, error: "A despesa não está mais pendente." };
   }
 
-  const { error: logError } = await ctx.supabase
-    .from("despesas_aprovacoes")
-    .insert({
-      despesa_id: parsed.data.id,
-      organizacao_id: ctx.organizacaoId,
-      aprovador_id: ctx.userId,
-      acao: "NEGADA",
-      motivo: parsed.data.motivo,
-    });
-  if (logError) {
-    console.error("negarDespesa: falha ao registrar auditoria.", logError.message);
-  }
-
+  const naTrilha = await registrarNaTrilha(
+    ctx,
+    "NEGADA",
+    [parsed.data.id],
+    parsed.data.motivo,
+  );
   revalidarDespesas();
-  return { ok: true, message: "Despesa negada." };
+  return naTrilha
+    ? { ok: true, message: "Despesa negada." }
+    : { ok: true, aviso: AVISO_TRILHA };
 }
 
-export async function reverterAprovacao(id: string): Promise<ActionState> {
-  const ctx = await exigirAdmin();
+export async function reverterAprovacao(
+  id: string,
+  empresa: string,
+): Promise<ActionState> {
+  const ctx = await exigirAdmin(empresa);
   if (!ctx.ok) return ctx;
 
   const parsed = IdSchema.safeParse(id);
@@ -182,48 +229,101 @@ export async function reverterAprovacao(id: string): Promise<ActionState> {
 
   const alterou = (data as { id: string }[] | null)?.length ?? 0;
   if (alterou === 0) {
-    return { ok: false, error: "A despesa não está aprovada." };
+    revalidarDespesas();
+    return { ok: false, error: "A despesa não está mais aprovada." };
   }
 
-  // Registra a reversão na trilha (requer `REVERTIDA` no CHECK — Migracao_006).
-  // Defensivo: se a migração ainda não rodou, o INSERT falha e apenas logamos —
-  // a reversão em si já foi aplicada.
-  const { error: logError } = await ctx.supabase
-    .from("despesas_aprovacoes")
-    .insert({
-      despesa_id: parsed.data,
-      organizacao_id: ctx.organizacaoId,
-      aprovador_id: ctx.userId,
-      acao: "REVERTIDA",
-    });
-  if (logError) {
-    console.error(
-      "reverterAprovacao: falha ao registrar auditoria.",
-      logError.message,
-    );
-  }
-
+  const naTrilha = await registrarNaTrilha(ctx, "REVERTIDA", [parsed.data]);
   revalidarDespesas();
-  return { ok: true, message: "Aprovação revertida." };
+  return naTrilha
+    ? { ok: true, message: "Aprovação revertida." }
+    : { ok: true, aviso: AVISO_TRILHA };
 }
 
 // ---------------------------------------------------------------------------
-// 2. Marcar várias despesas como PAGO (fechamento em lote)
+// 2. Operações em lote
 // ---------------------------------------------------------------------------
 
+// Os filtros vão na URL, que não pode passar de cerca de 8000 caracteres. Por isso o
+// lote é gravado em blocos, e deixa de ser atômico: um bloco pode falhar depois de outros.
+const BLOCO_PAGAMENTO = 100;
+const BLOCO_APROVACAO = 80;
+
+const MAXIMO_LOTE = 5000;
+const LOTE_VAZIO = "Selecione ao menos uma despesa.";
+const LOTE_GRANDE = `Selecione no máximo ${MAXIMO_LOTE} despesas por vez.`;
+
 const IdsSchema = z
-  .array(z.string().uuid())
-  .min(1, "Selecione ao menos uma despesa.")
-  .max(1000, "Seleção muito grande.");
+  .array(z.uuid("Seleção inválida."))
+  .min(1, LOTE_VAZIO)
+  .max(MAXIMO_LOTE, LOTE_GRANDE);
+
+const ItensSchema = z
+  .array(ItemAprovacaoSchema)
+  .min(1, LOTE_VAZIO)
+  .max(MAXIMO_LOTE, LOTE_GRANDE);
 
 export type MarcarLoteState =
-  | { ok: true; atualizadas: number }
+  | { ok: true; atualizadas: number; aviso?: string }
   | { ok: false; error: string };
 
+interface AndamentoLote {
+  enviadas: number;
+  atualizadas: number;
+  interrompido: boolean;
+}
+
+/**
+ * Grava bloco a bloco e para no primeiro que falhar. `gravar` devolve as linhas que
+ * realmente mudaram, ou `null` se a gravação falhou.
+ */
+async function gravarEmBlocos<T>(
+  itens: T[],
+  tamanho: number,
+  gravar: (bloco: T[]) => Promise<{ id: string }[] | null>,
+): Promise<AndamentoLote> {
+  const enviadas = itens.length;
+  let atualizadas = 0;
+  for (let i = 0; i < enviadas; i += tamanho) {
+    const linhas = await gravar(itens.slice(i, i + tamanho));
+    if (!linhas) return { enviadas, atualizadas, interrompido: true };
+    atualizadas += linhas.length;
+  }
+  return { enviadas, atualizadas, interrompido: false };
+}
+
+/** Revalida as telas e traduz o andamento do lote para a resposta da action. */
+function concluirLote(
+  { enviadas, atualizadas, interrompido }: AndamentoLote,
+  textos: { feito: string; falha: string; nenhuma: string; motivo: string },
+  avisoExtra?: string,
+): MarcarLoteState {
+  revalidarDespesas();
+  if (atualizadas === 0) {
+    return { ok: false, error: interrompido ? textos.falha : textos.nenhuma };
+  }
+
+  const avisos: string[] = [];
+  if (atualizadas < enviadas) {
+    avisos.push(
+      `${textos.feito}: ${atualizadas} de ${enviadas} despesas.`,
+      interrompido
+        ? "A gravação parou no meio. Confira a lista e tente de novo com as restantes."
+        : textos.motivo,
+    );
+  }
+  if (avisoExtra) avisos.push(avisoExtra);
+  return avisos.length > 0
+    ? { ok: true, atualizadas, aviso: avisos.join(" ") }
+    : { ok: true, atualizadas };
+}
+
+/** Marca despesas aprovadas como pagas (Fechamento). */
 export async function marcarLotePago(
   ids: string[],
+  empresa: string,
 ): Promise<MarcarLoteState> {
-  const ctx = await exigirAdmin();
+  const ctx = await exigirAdmin(empresa);
   if (!ctx.ok) return ctx;
 
   const parsed = IdsSchema.safeParse(ids);
@@ -238,102 +338,126 @@ export async function marcarLotePago(
   // garante que só despesas aprovadas (que passaram pelo gate) sejam pagas; a
   // RLS é a barreira final. `select()` devolve as linhas
   // efetivamente afetadas para contagem real.
-  const { data, error } = await ctx.supabase
-    .from("despesas")
-    .update({ status: "PAGO" })
-    .in("id", parsed.data)
-    .eq("organizacao_id", ctx.organizacaoId)
-    .eq("status", "APROVADO")
-    .select("id");
+  const andamento = await gravarEmBlocos(
+    [...new Set(parsed.data)],
+    BLOCO_PAGAMENTO,
+    async (bloco) => {
+      const { data, error } = await ctx.supabase
+        .from("despesas")
+        .update({ status: "PAGO" })
+        .in("id", bloco)
+        .eq("organizacao_id", ctx.organizacaoId)
+        .eq("status", "APROVADO")
+        .select("id");
+      if (error) {
+        console.error("marcarLotePago: falha no UPDATE em lote.", error.message);
+        return null;
+      }
+      return data;
+    },
+  );
 
-  if (error) {
-    console.error("marcarLotePago: falha no UPDATE em lote.", error.message);
-    return { ok: false, error: "Não foi possível concluir o pagamento." };
-  }
-
-  revalidarDespesas();
-  return { ok: true, atualizadas: (data as { id: string }[] | null)?.length ?? 0 };
+  return concluirLote(andamento, {
+    feito: "Pagas",
+    falha: "Não foi possível concluir o pagamento.",
+    nenhuma:
+      "Nenhuma das despesas selecionadas está disponível para pagamento. Recarregue a página.",
+    motivo: "As outras já estavam pagas ou não estão mais aprovadas.",
+  });
 }
 
-// ---------------------------------------------------------------------------
-// 2b. Aprovar várias despesas de uma vez (gate em lote na aba Aprovações)
-// ---------------------------------------------------------------------------
-
-export async function aprovarLote(ids: string[]): Promise<MarcarLoteState> {
-  const ctx = await exigirAdmin();
+/** Aprova várias despesas de uma vez (aba Aprovações). */
+export async function aprovarLote(
+  itens: ItemAprovacao[],
+  empresa: string,
+): Promise<MarcarLoteState> {
+  const ctx = await exigirAdmin(empresa);
   if (!ctx.ok) return ctx;
 
-  const parsed = IdsSchema.safeParse(ids);
+  const parsed = ItensSchema.safeParse(itens);
   if (!parsed.success) {
+    const [issue] = parsed.error.issues;
+    // Problema em um item traz mensagem técnica do Zod; só as do lote vão para a tela.
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? "Seleção inválida.",
+      error: issue && issue.path.length === 0 ? issue.message : "Seleção inválida.",
     };
   }
 
   const agora = new Date().toISOString();
+  let trilhaFalhou = false;
 
-  // Só PENDENTE → APROVADO (o filtro de estado ignora ids já decididos). O
-  // `select("id")` devolve as que realmente mudaram — base para a contagem e
-  // para a trilha de auditoria (um registro por decisão). RLS é a barreira final.
-  const { data, error } = await ctx.supabase
-    .from("despesas")
-    .update({
-      status: "APROVADO",
-      aprovador_id: ctx.userId,
-      decidido_em: agora,
-    })
-    .in("id", parsed.data)
-    .eq("organizacao_id", ctx.organizacaoId)
-    .eq("status", "PENDENTE")
-    .select("id");
-
-  if (error) {
-    console.error("aprovarLote: falha no UPDATE em lote.", error.message);
-    return { ok: false, error: "Não foi possível aprovar as despesas." };
-  }
-
-  const aprovadas = (data as { id: string }[] | null) ?? [];
-  if (aprovadas.length > 0) {
-    const { error: logError } = await ctx.supabase
-      .from("despesas_aprovacoes")
-      .insert(
-        aprovadas.map((d) => ({
-          despesa_id: d.id,
-          organizacao_id: ctx.organizacaoId,
+  // Só PENDENTE → APROVADO (o filtro de estado ignora ids já decididos) e só com o valor
+  // que o gestor viu. O `select("id")` devolve as que realmente mudaram: base para a
+  // contagem e para a trilha, gravada a cada bloco para uma interrupção não deixar
+  // decisões sem registro. RLS é a barreira final.
+  const andamento = await gravarEmBlocos(
+    [...new Map(parsed.data.map((item) => [item.id, item])).values()],
+    BLOCO_APROVACAO,
+    async (bloco) => {
+      const { data, error } = await ctx.supabase
+        .from("despesas")
+        .update({
+          status: "APROVADO",
           aprovador_id: ctx.userId,
-          acao: "APROVADA" as const,
-        })),
-      );
-    if (logError) {
-      console.error(
-        "aprovarLote: falha ao registrar auditoria em lote.",
-        logError.message,
-      );
-    }
-  }
+          decidido_em: agora,
+        })
+        .eq("organizacao_id", ctx.organizacaoId)
+        .eq("status", "PENDENTE")
+        // `or` recebe texto cru: aqui só entram UUID e número já validados pelo Zod.
+        .or(
+          bloco
+            .map(({ id, valor }) => `and(id.eq.${id},valor_calculado.eq.${valor.toFixed(2)})`)
+            .join(","),
+        )
+        .select("id");
+      if (error) {
+        console.error("aprovarLote: falha no UPDATE em lote.", error.message);
+        return null;
+      }
+      if (data.length > 0) {
+        const ids = data.map((d) => d.id as string);
+        if (!(await registrarNaTrilha(ctx, "APROVADA", ids))) trilhaFalhou = true;
+      }
+      return data;
+    },
+  );
 
-  revalidarDespesas();
-  return { ok: true, atualizadas: aprovadas.length };
+  return concluirLote(
+    andamento,
+    {
+      feito: "Aprovadas",
+      falha: "Não foi possível aprovar as despesas.",
+      nenhuma:
+        "Nenhuma das despesas selecionadas foi aprovada: já foram decididas ou o valor mudou. Recarregue a página.",
+      motivo: "As outras já foram decididas ou tiveram o valor alterado.",
+    },
+    trilhaFalhou ? AVISO_TRILHA : undefined,
+  );
 }
 
 // ---------------------------------------------------------------------------
 // 3. Salvar as taxas de reembolso (UPDATE na linha da empresa; nunca INSERT)
 // ---------------------------------------------------------------------------
 
+// Nada vira taxa zero sem a pessoa pedir: o campo vazio é barrado antes da conversão
+// (`Number("")` é 0), e 0,004 é recusado em vez de o banco o arredondar para 0,00.
+const taxa = z
+  .string("Informe um número.")
+  .trim()
+  .min(1, "Informe um número.")
+  .pipe(
+    z.coerce
+      .number<string>("Informe um número.")
+      .min(0, "O valor não pode ser negativo.")
+      .max(VALOR_MAXIMO, "Valor acima do limite permitido.")
+      .refine((n) => arredondar(n) === n, "Use até duas casas decimais."),
+  );
+
 const TaxasSchema = z.object({
-  valor_fixo_escritorio: z.coerce
-    .number()
-    .min(0, "O valor não pode ser negativo.")
-    .finite(),
-  taxa_km_moto: z.coerce
-    .number()
-    .min(0, "O valor não pode ser negativo.")
-    .finite(),
-  taxa_km_carro: z.coerce
-    .number()
-    .min(0, "O valor não pode ser negativo.")
-    .finite(),
+  valor_fixo_escritorio: taxa,
+  taxa_km_moto: taxa,
+  taxa_km_carro: taxa,
 });
 
 export type SalvarTaxasState =
@@ -343,7 +467,7 @@ export type SalvarTaxasState =
 export async function salvarTaxas(
   formData: FormData,
 ): Promise<SalvarTaxasState> {
-  const ctx = await exigirAdmin();
+  const ctx = await exigirAdmin(formData.get("empresa"));
   if (!ctx.ok) return ctx;
 
   const parsed = TaxasSchema.safeParse({
@@ -368,8 +492,8 @@ export async function salvarTaxas(
     .eq("organizacao_id", ctx.organizacaoId)
     .select("id");
 
-  if (error || !data?.length) {
-    console.error("salvarTaxas: falha no UPDATE.", error?.message ?? "sem linha");
+  if (error) {
+    console.error("salvarTaxas: falha no UPDATE.", error.message);
     return { ok: false, error: "Não foi possível salvar as configurações." };
   }
 
@@ -378,5 +502,9 @@ export async function salvarTaxas(
   revalidatePath("/admin/lancamento");
   revalidatePath("/analista/lancamento");
 
+  if (data.length === 0) {
+    console.error("salvarTaxas: nenhuma linha alterada.");
+    return { ok: false, error: "Não foi possível salvar as configurações." };
+  }
   return { ok: true };
 }

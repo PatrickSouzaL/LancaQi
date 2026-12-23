@@ -2,17 +2,21 @@
 title: "ADR-001: Autenticação multi-provedor"
 type: adr
 status: aceito
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, adr, auth, supabase, seguranca]
 ---
 
 # ADR-001: Autenticação multi-provedor
 
-**Implementado no código em 2026-12-22 (Fase 2).** Em produção, depende das migrations e dos portais: runbook, bloco B.
+**Implementado em 2026-12-22 (Fase 2).** As migrations já estão em produção; os portais seguem no runbook, bloco B.
 
 > [!note] Substituído em parte pelo [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]]
 > A liberação de contas por um admin (`status_acesso`, `tem_acesso()`, `/aguardando-aprovacao`, `/admin/usuarios`) deu lugar
 > ao vínculo com empresas. Métodos de login, callback, confirmação e recuperação continuam valendo como descritos aqui.
+
+> [!note] Revisto em 2026-12-23: `/auth/confirm` virou página com botão
+> Antes, abrir o link já consumia o token, e o risco de um verificador de e-mail gastá-lo era aceito. Agora a página só mostra
+> um botão, e o `POST` da action `confirmarLink` é que verifica o token. O texto abaixo já reflete a mudança.
 
 ## Contexto
 
@@ -52,23 +56,24 @@ Supabase.
 | `/aguardando-aprovacao` | nova | Conta pendente ou bloqueada; não lê nada além do próprio perfil |
 | `/admin/usuarios` | nova | Admin libera ou bloqueia contas |
 | `/auth/callback` | endurecida | PKCE dos provedores OAuth |
-| `/auth/confirm` | nova, Route Handler | `verifyOtp` com `token_hash` e `type` |
+| `/auth/confirm` | nova, página | Botão que chama `verifyOtp` com `token_hash` e `type` |
 
-Server Actions novas em `app/actions/auth-actions.ts`: `entrarComSenha`, `cadastrar`, `solicitarRecuperacao` e
-`redefinirSenha`, todas com Zod.
+Server Actions em `app/actions/auth-actions.ts`: `entrarComSenha`, `cadastrar`, `reenviarConfirmacao`, `confirmarLink`,
+`solicitarRecuperacao` e `redefinirSenha`, todas com Zod.
 
 ### 3. Regras de fluxo
 
-- **Senha:** mínimo de 12 caracteres, com maiúscula, minúscula, número e símbolo. Igual no Zod e no Supabase.
+- **Senha:** mínimo de 12 caracteres, com maiúscula, minúscula, número e símbolo. `lib/auth/senha.ts` é a fonte da tela, que
+  mostra cada requisito em tempo real, e do Zod. O painel do Supabase repete a mesma regra.
 - **Confirmação de e-mail obrigatória.** Sem ela, não há sessão.
 - **Mensagens genéricas:** conta existente, inexistente e não confirmada recebem a mesma resposta.
 - **Redirect:** `destinoSeguro()`, em `lib/auth/destino.ts`. Exige `/` inicial, rejeita `//` e `\`, e
   compara o segmento exato do papel (`/admin` ou `/admin/...`). O confirm não aceita destino da URL.
 - **Redefinição de senha:** exige sessão aberta por link de recuperação, marcada em cookie `httpOnly` de 15 minutos.
   Ao salvar, encerra as outras sessões.
-- **`/auth/confirm`:** responde `HEAD` sem consumir o token; aceita `signup`, `email` e `recovery`. `recovery` vai sempre para `/redefinir-senha`.
-- **Scanner de e-mail:** serviços como o Safe Links podem abrir o link e consumir o token antes da pessoa. A
-  tela de erro orienta a entrar ou pedir outro link. Se ocorrer na prática, trocar por página com botão e `POST`.
+- **`/auth/confirm`:** abrir não consome nada; aceita `signup`, `email` e `recovery`. `recovery` vai sempre para `/redefinir-senha`.
+  Se já houver alguém conectado, a página avisa que continuar troca de conta.
+- **Convite no meio do caminho:** cadastro e recuperação guardam o convite em cookie e voltam a ele. Vale o último pedido.
 
 ### 4. Migrations
 

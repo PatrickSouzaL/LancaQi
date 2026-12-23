@@ -1,14 +1,23 @@
-"use client"
-
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+
+/**
+ * A tabela se adapta à largura do próprio contêiner, não à da tela: o menu lateral e o
+ * card mudam o espaço disponível. Abaixo de 56rem, as colunas `COLUNA_LARGA` somem e os
+ * dados delas passam para a célula principal da linha (ver `CelulaPrincipal`).
+ */
+export const COLUNA_LARGA = "hidden @4xl/tabela:table-cell"
+/** Coluna que só cabe com folga (72rem). */
+export const COLUNA_EXTRA = "hidden @6xl/tabela:table-cell"
+/** Conteúdo que só existe na versão estreita. */
+export const SO_ESTREITA = "@4xl/tabela:hidden"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="@container/tabela relative w-full overflow-x-auto"
     >
       <table
         data-slot="table"

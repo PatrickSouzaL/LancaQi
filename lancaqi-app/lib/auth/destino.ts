@@ -1,3 +1,4 @@
+import type { CodigoErroLogin } from "@/lib/auth/mensagens";
 import { ehGestor } from "@/lib/auth/papeis";
 import type { Acesso } from "@/lib/auth/perfil";
 import { caminhoDeConvite } from "@/lib/convites";
@@ -38,13 +39,30 @@ export function destinoSeguro(
 }
 
 /**
+ * Tela de autenticação que ainda devolve a pessoa ao convite. Só o caminho exato de um
+ * convite passa adiante; qualquer outro destino é descartado.
+ */
+export function rotaComConvite(
+  rota: "/login" | "/cadastro" | "/esqueci-senha" | "/redefinir-senha",
+  next?: string | null,
+  erro?: CodigoErroLogin,
+): string {
+  const params = new URLSearchParams();
+  if (erro) params.set("error", erro);
+  const convite = caminhoDeConvite(next);
+  if (convite) params.set("redirectTo", convite);
+  const query = params.toString();
+  return query ? `${rota}?${query}` : rota;
+}
+
+/**
  * Destino após qualquer login. Um convite em `next` vale para toda conta, com ou sem
  * empresa; sem ele, quem não tem empresa (ou está suspenso) vai para o onboarding.
  */
 export function destinoPosLogin(acesso: Acesso, next?: string | null): string {
   switch (acesso.estado) {
     case "erro":
-      return "/login?error=auth_callback";
+      return rotaComConvite("/login", next, "auth_callback");
     case "sem_perfil":
       return "/login?error=perfil_ausente";
     case "suspensa":

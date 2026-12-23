@@ -7,6 +7,7 @@ import {
   CabecalhoOrdenavel,
   useDespesasOrdenadas,
 } from "@/components/admin/OrdenacaoDespesas";
+import { StatusBadge } from "@/components/admin/StatusBadges";
 import { HistoricoAcoes } from "@/components/analista/HistoricoAcoes";
 import {
   ClienteCombobox,
@@ -31,52 +32,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TODOS_TIPOS } from "@/lib/despesas-tipos";
-import {
-  formatarBRL,
-  formatarData,
-  formatarKm,
-  labelStatus,
-  labelTipo,
-} from "@/lib/format";
-import type {
-  ConfiguracoesTaxas,
-  Despesa,
-  StatusDespesa,
-  TipoDespesa,
-} from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { formatarBRL, formatarData, formatarKm, labelTipo } from "@/lib/format";
+import type { ConfiguracoesTaxas, Despesa, TipoDespesa } from "@/lib/types";
 
 const TIPOS = TODOS_TIPOS;
 const TODOS = "TODOS";
 
-// Classes exatas das badges de status (UI_UX_Guidelines §2.3).
-const STATUS_CLASSES: Record<StatusDespesa, string> = {
-  PENDENTE:
-    "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
-  APROVADO:
-    "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300",
-  NEGADO:
-    "bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300",
-  PAGO: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
-};
-
-function StatusBadge({ status }: { status: StatusDespesa }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
-        STATUS_CLASSES[status],
-      )}
-    >
-      {labelStatus(status)}
-    </span>
-  );
-}
-
 /**
- * Histórico de reembolsos do analista. Responsivo: tabela em telas md+ e cards
- * empilhados no mobile (UI_UX_Guidelines §2.3). Datas/textos à esquerda;
- * KM e valores à direita com `tabular-nums`.
+ * Histórico de reembolsos do analista. Responsivo: tabela a partir de lg e cards
+ * em telas menores.
  *
  * Filtros combináveis (texto sobre origem/destino, cliente, tipo, período) são
  * CLIENT-SIDE: o analista já recebe todo o histórico, então filtramos em
@@ -134,15 +98,15 @@ export function HistoricoTable({
   return (
     <div className="space-y-4">
       {/* Filtros: texto (origem/destino), cliente (combobox), tipo (select),
-          período (range picker). Todos com a MESMA altura (h-10). */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative w-full sm:min-w-0 sm:flex-1">
+          período (range picker). Todos com a MESMA altura. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:min-w-56 sm:flex-1">
           <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={termo}
             onChange={(e) => setTermo(e.target.value)}
             placeholder="Buscar por origem ou destino..."
-            className="h-9 pl-8"
+            className="h-11 pl-8 sm:h-9"
             aria-label="Buscar por origem ou destino"
           />
         </div>
@@ -153,8 +117,9 @@ export function HistoricoTable({
             value={cliente}
             onChange={setCliente}
             placeholder="Todos os clientes"
+            ariaLabel="Filtrar por cliente"
             incluirTodos
-            triggerClassName="h-9"
+            triggerClassName="sm:h-9"
           />
         </div>
 
@@ -162,7 +127,7 @@ export function HistoricoTable({
           value={tipo ?? TODOS}
           onValueChange={(v) => setTipo(v === TODOS ? null : (v as TipoDespesa))}
         >
-          <SelectTrigger className="!h-9 w-full sm:w-36" aria-label="Tipo">
+          <SelectTrigger className="h-11! w-full sm:h-9! sm:w-36" aria-label="Filtrar por tipo">
             <SelectValue placeholder="Tipo" />
           </SelectTrigger>
           <SelectContent>
@@ -180,14 +145,14 @@ export function HistoricoTable({
           de={periodo.de}
           ate={periodo.ate}
           onChange={setPeriodo}
-          className="h-9 w-full sm:w-52"
+          className="h-11 w-full sm:h-9 sm:w-64"
         />
 
         {temFiltro && (
           <Button
             variant="ghost"
             onClick={limparFiltros}
-            className="h-9 shrink-0 px-2 text-muted-foreground"
+            className="h-11 shrink-0 px-2 text-muted-foreground sm:h-9"
           >
             <X className="size-4" />
             Limpar filtros
@@ -202,7 +167,7 @@ export function HistoricoTable({
       ) : (
         <>
           {/* Desktop */}
-          <div className="hidden overflow-x-auto md:block">
+          <div className="hidden lg:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -271,8 +236,12 @@ export function HistoricoTable({
                     <TableCell className="text-center tabular-nums">
                       {formatarData(d.data)}
                     </TableCell>
-                    <TableCell className="text-center">{d.origem}</TableCell>
-                    <TableCell className="text-center">{d.destino}</TableCell>
+                    <TableCell className="min-w-24 text-center wrap-anywhere whitespace-normal">
+                      {d.origem}
+                    </TableCell>
+                    <TableCell className="min-w-24 text-center wrap-anywhere whitespace-normal">
+                      {d.destino}
+                    </TableCell>
                     <TableCell className="text-center">
                       {labelTipo(d.tipo)}
                     </TableCell>
@@ -299,8 +268,8 @@ export function HistoricoTable({
             </Table>
           </div>
 
-          {/* Mobile: cada lançamento vira um card */}
-          <ul className="space-y-3 md:hidden">
+          {/* Celular e tablet: cada lançamento vira um card */}
+          <ul className="grid gap-3 sm:grid-cols-2 lg:hidden">
             {ordenadas.map((d) => (
               <li
                 key={d.id}
@@ -317,10 +286,12 @@ export function HistoricoTable({
                   </div>
                   <StatusBadge status={d.status} />
                 </div>
-                <p className="mt-2 text-sm">
-                  {d.origem} <span className="text-muted-foreground">→</span>{" "}
-                  {d.destino}
-                </p>
+                {(d.origem !== "—" || d.destino !== "—") && (
+                  <p className="mt-2 text-sm wrap-anywhere">
+                    {d.origem} <span className="text-muted-foreground">→</span>{" "}
+                    {d.destino}
+                  </p>
+                )}
                 <div className="mt-3 flex items-center justify-between border-t pt-3">
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {formatarKm(d.quantidade_km)}

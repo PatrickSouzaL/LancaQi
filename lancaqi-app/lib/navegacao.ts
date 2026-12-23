@@ -2,8 +2,6 @@
  * Itens de navegação da área administrativa, compartilhados entre a Sidebar
  * (links + estado ativo) e o Header (título da seção/breadcrumb).
  *
- * Ícones e rótulos conforme Visao_Administrador.md → seção "Navegação".
- *
  * Visibilidade por papel: estas são telas de gestão (OWNER e ADMIN), protegidas no
  * servidor e pela RLS — esconder o menu nunca é a barreira de segurança.
  */

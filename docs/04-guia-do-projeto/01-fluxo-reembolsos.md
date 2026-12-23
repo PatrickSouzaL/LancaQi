@@ -2,7 +2,7 @@
 title: Fluxo de reembolsos
 type: guia
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, guia, negocio, reembolso]
 ---
 
@@ -64,27 +64,33 @@ uma prévia. Mudar as taxas não altera despesas já gravadas; editar uma penden
 - Data não pode ser futura. Na criação, no máximo 3 dias atrás; na edição, até 1 ano.
 - Moto e Carro exigem KM maior que zero. Origem e destino usam o nome oficial do cadastro de clientes.
 - Tipos da categoria Despesa exigem valor maior que zero e descrição.
+- KM, valores e taxas aceitam até duas casas decimais.
 - Almoço com cliente exige o cliente.
 
 ## Quinzena e competência
 
 - 1ª quinzena: dias 1 a 15. 2ª quinzena: dia 16 ao último dia do mês. Fuso de São Paulo.
-- Vale a **data da despesa**, não a da aprovação. Aprovada depois da virada, ela soma na quinzena de origem,
-  visível em `/admin/fechamento?periodo=anterior`.
+- Vale a **data da despesa**, não a da aprovação. Aprovada depois da virada, ela soma na quinzena de origem, na aba
+  **Quinzena anterior**. Se for ainda mais antiga, vai para **Atrasadas**, até ser paga.
+- A fila de aprovação marca o que é de quinzena passada, para o gestor saber onde vai cair.
 - `PENDENTE` e `NEGADO` nunca entram no fechamento.
 
 ## Rotina do admin
 
-1. **Aprovações:** decidir a fila, individualmente ou em lote. Negar exige motivo.
+1. **Aprovações:** decidir a fila, individualmente ou em lote. Negar exige motivo. Se o valor mudou desde que a tela abriu, a
+   aprovação é recusada e a lista se atualiza.
 2. **Auditoria:** filtrar por analista, cliente, tipo e período; exportar CSV.
-3. **Fechamento:** conferir os resumos por analista e por cliente e marcar o lote como pago.
+3. **Fechamento:** conferir os resumos por analista e por cliente e marcar o lote como pago. Um diálogo mostra quantidade e total
+   antes, porque pagamento não tem reversão.
 4. **Exports:** CSV da lista; XLSX e PDF por analista ou por cliente.
-   - Quinzena vigente: só `APROVADO`. Quinzena anterior: `APROVADO` e `PAGO`.
+   - Quinzena vigente e atrasadas: só `APROVADO`. Quinzena anterior: `APROVADO` e `PAGO`, com `-com-pagas` no nome do arquivo.
+   - O arquivo cobre a quinzena e a empresa que estavam na tela. Se a empresa mudou em outra aba, o export é recusado.
    - Clientes marcados como internos no cadastro ficam fora do resumo por cliente, salvo opção contrária.
 
 ## Trilha de auditoria
 
 Aprovar, negar e reverter gravam em `despesas_aprovacoes` quem decidiu e quando. O registro acontece depois da
-mudança de status e não a desfaz se falhar. O pagamento em lote ainda não gera registro.
+mudança de status e não a desfaz se falhar: o app tenta de novo e, persistindo, avisa o gestor. O pagamento em lote ainda não
+gera registro; a solução proposta está em [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]].
 
 Relacionados: [[01-arquitetura/banco-e-rls|Banco e RLS]], [[01-arquitetura/visao-geral|Visão geral]].

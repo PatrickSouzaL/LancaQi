@@ -10,10 +10,11 @@
  *
  * Texto iniciado por `=`, `+`, `-`, `@`, tab ou CR seria executado como fórmula ao
  * abrir a planilha (CWE-1236): recebe um apóstrofo na frente. Origem, destino e nome
- * são digitados por usuários.
+ * são digitados por usuários. Número puro (ex.: `-12,50`) não é fórmula e passa intacto.
  */
 export function escaparCampoCsv(bruto: string): string {
-  const valor = /^[=+\-@\t\r]/.test(bruto) ? `'${bruto}` : bruto;
+  const formula = /^[=+\-@\t\r]/.test(bruto) && !/^-\d+(,\d+)?$/.test(bruto);
+  const valor = formula ? `'${bruto}` : bruto;
   if (/[";\r\n]/.test(valor)) {
     return `"${valor.replace(/"/g, '""')}"`;
   }

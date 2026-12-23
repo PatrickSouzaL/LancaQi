@@ -20,7 +20,7 @@ export function SegmentedToggle<T extends string>({
 }) {
   return (
     <div
-      role="tablist"
+      role="group"
       aria-label={ariaLabel}
       className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
     >
@@ -30,12 +30,11 @@ export function SegmentedToggle<T extends string>({
           <button
             key={opt.value}
             type="button"
-            role="tab"
-            aria-selected={ativo}
+            aria-pressed={ativo}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "rounded-[min(var(--radius-md),10px)] px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              "min-h-11 rounded-[min(var(--radius-md),10px)] px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-6",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/75",
               ativo
                 ? "bg-secondary text-secondary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",

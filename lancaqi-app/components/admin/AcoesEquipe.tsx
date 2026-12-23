@@ -2,13 +2,15 @@
 
 import { definirMembroAtivo, revogarConvite } from "@/app/actions/equipe-actions";
 import { ConfirmarAcaoButton } from "@/components/ConfirmarAcaoButton";
+import { useEmpresaExibida } from "@/components/EmpresaAtiva";
 
 /** Ações por linha da tela de equipe. */
 
 export function RevogarConviteButton({ id, email }: { id: string; email: string }) {
+  const empresa = useEmpresaExibida();
   return (
     <ConfirmarAcaoButton
-      acao={() => revogarConvite(id)}
+      acao={() => revogarConvite(id, empresa.id)}
       rotulo="Revogar"
       alvo={email}
       titulo="Revogar convite?"
@@ -28,9 +30,10 @@ export function AcessoMembroButton({
   nome: string;
   ativo: boolean;
 }) {
+  const empresa = useEmpresaExibida();
   return ativo ? (
     <ConfirmarAcaoButton
-      acao={() => definirMembroAtivo(id, false)}
+      acao={() => definirMembroAtivo(id, false, empresa.id)}
       rotulo="Desativar"
       alvo={nome}
       titulo="Desativar acesso?"
@@ -40,7 +43,7 @@ export function AcessoMembroButton({
     />
   ) : (
     <ConfirmarAcaoButton
-      acao={() => definirMembroAtivo(id, true)}
+      acao={() => definirMembroAtivo(id, true, empresa.id)}
       rotulo="Reativar"
       alvo={nome}
       titulo="Reativar acesso?"

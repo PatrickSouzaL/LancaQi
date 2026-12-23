@@ -4,8 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 /**
- * Estado vazio elegante (Server Component): ícone suave do Lucide, texto
- * amigável e CTA primário opcional. UI_UX_Guidelines.md §3.2 / Visao_Analista.
+ * Estado vazio: ícone, texto e, quando há o que fazer, um CTA.
  */
 export function EmptyState({
   icone: Icone,
@@ -26,7 +25,7 @@ export function EmptyState({
         <Icone className="size-7 text-muted-foreground" aria-hidden />
       </div>
       <div className="space-y-1">
-        <h3 className="text-base font-semibold">{titulo}</h3>
+        <h2 className="text-base font-semibold">{titulo}</h2>
         <p className="max-w-sm text-sm text-muted-foreground">{descricao}</p>
       </div>
       {acaoLabel && acaoHref && (

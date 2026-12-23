@@ -22,16 +22,16 @@ export function AnalistaNav() {
             href={item.href}
             aria-current={ativo ? "page" : undefined}
             className={cn(
-              // Alvo de toque ≥ 44px (h-11) + foco visível (UI_UX_Guidelines §3.1).
-              "inline-flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              // Alvo de toque ≥ 44px, também quando só o ícone aparece.
+              "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/75",
               ativo
                 ? "bg-accent text-accent-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
             <Icone className="size-4" />
-            <span className="hidden sm:inline">{item.titulo}</span>
+            <span className="sr-only sm:not-sr-only">{item.titulo}</span>
           </Link>
         );
       })}

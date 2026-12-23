@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { CalendarClock, CheckCircle2, Loader2 } from "lucide-react";
+import { useCallback, useMemo, useState, useTransition } from "react";
+import { CalendarClock, CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { aprovarLote } from "@/app/actions/admin-actions";
@@ -14,6 +14,7 @@ import { AprovarDespesaButton } from "@/components/admin/AprovarDespesaButton";
 import { DetalhesDespesaButton } from "@/components/admin/DetalhesDespesaButton";
 import { NegarDespesaButton } from "@/components/admin/NegarDespesaButton";
 import { TipoBadge } from "@/components/admin/StatusBadges";
+import { useEmpresaExibida } from "@/components/EmpresaAtiva";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -24,6 +25,9 @@ import {
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  COLUNA_EXTRA,
+  COLUNA_LARGA,
+  SO_ESTREITA,
   Table,
   TableBody,
   TableCell,
@@ -31,8 +35,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { avisarErro, executarAcao } from "@/lib/acao-cliente";
+import { somar } from "@/lib/agregacoes";
 import { formatarBRL, formatarData, formatarKm } from "@/lib/format";
 import type { Despesa } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 /**
  * Painel de Aprovações (gate do Admin). Lista as despesas PENDENTES enviadas
@@ -40,105 +47,122 @@ import type { Despesa } from "@/lib/types";
  *  - Em massa: seleção por checkbox + "Aprovar selecionadas" (`aprovarLote`).
  *  - Individual: negar exige um motivo por linha (`NegarDespesaButton`).
  *
- * As decisões rodam em Server Actions que revalidam esta rota — as linhas
- * decididas somem da fila na próxima renderização. A lista de ids do cliente
- * nunca é autoritativa: o servidor só transiciona PENDENTE e a RLS
- * é a barreira final. Cabeçalhos ordenáveis; ordem neutra pela DATA (desc).
+ * As decisões rodam em Server Actions que revalidam esta rota: as linhas
+ * decididas somem da fila na próxima renderização. A aprovação envia o valor que o
+ * gestor viu, e o servidor recusa se o analista o mudou nesse meio tempo. A lista do
+ * cliente nunca é autoritativa: o servidor só transiciona PENDENTE e a RLS é a barreira
+ * final. Cabeçalhos ordenáveis; ordem neutra pela DATA (desc).
  *
- * Lançamentos com data anterior a `inicioQuinzenaAtual` sobreviveram à virada
- * da quinzena: ganham o selo "quinzena anterior" porque, ao serem aprovados,
- * somam no fechamento daquela quinzena (a competência é a DATA da despesa), não
- * no da vigente. Enquanto seguirem pendentes, não somam em fechamento nenhum.
+ * Lançamentos de antes da quinzena vigente ganham um selo porque a competência é a DATA
+ * da despesa: ao serem aprovados, somam na aba "Quinzena anterior" ou "Atrasadas" do
+ * Fechamento, não na atual. Enquanto seguirem pendentes, não somam em nenhuma.
  */
 export function AprovacoesClient({
   pendentes,
   inicioQuinzenaAtual,
+  inicioQuinzenaAnterior,
 }: {
   pendentes: Despesa[];
   /** Primeiro dia da quinzena vigente (ISO), resolvido no servidor. */
   inicioQuinzenaAtual: string;
+  /** Primeiro dia da quinzena anterior (ISO); antes dele, a despesa está atrasada. */
+  inicioQuinzenaAnterior: string;
 }) {
-  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const empresa = useEmpresaExibida();
+  // Id → valor visto ao marcar.
+  const [selecionados, setSelecionados] = useState<Map<string, number>>(new Map());
   const [processando, startTransition] = useTransition();
 
   const { ordenadas, ordenacao, alternar } = useDespesasOrdenadas(pendentes);
 
   const total = useMemo(
-    () => pendentes.reduce((soma, d) => soma + d.valor_calculado, 0),
+    () => somar(pendentes, (d) => d.valor_calculado),
     [pendentes],
   );
-  const totalSelecionado = useMemo(
-    () =>
-      pendentes
-        .filter((d) => selecionados.has(d.id))
-        .reduce((soma, d) => soma + d.valor_calculado, 0),
-    [pendentes, selecionados],
+
+  // A seleção vale só para o que está na tela e com o valor de quando foi marcada. Se a
+  // lista volta do servidor com outro valor, a linha desmarca e pede nova conferência.
+  const estaMarcada = useCallback(
+    (d: Despesa) => selecionados.get(d.id) === d.valor_calculado,
+    [selecionados],
+  );
+  const marcadas = useMemo(
+    () => pendentes.filter(estaMarcada),
+    [pendentes, estaMarcada],
   );
 
-  const todosMarcados =
-    pendentes.length > 0 && selecionados.size === pendentes.length;
-  const headerState: boolean | "indeterminate" = todosMarcados
-    ? true
-    : selecionados.size > 0
-      ? "indeterminate"
-      : false;
+  const headerState: boolean | "indeterminate" =
+    marcadas.length === 0
+      ? false
+      : marcadas.length === pendentes.length || "indeterminate";
 
   function alternarTodos(marcado: boolean | "indeterminate") {
     setSelecionados(
-      marcado === true ? new Set(pendentes.map((d) => d.id)) : new Set(),
+      new Map(
+        marcado === true ? pendentes.map((d) => [d.id, d.valor_calculado]) : [],
+      ),
     );
   }
 
-  function alternarUm(id: string, marcado: boolean | "indeterminate") {
+  function alternarUm(d: Despesa, marcado: boolean | "indeterminate") {
     setSelecionados((prev) => {
-      const proximo = new Set(prev);
-      if (marcado === true) proximo.add(id);
-      else proximo.delete(id);
+      const proximo = new Map(prev);
+      if (marcado === true) proximo.set(d.id, d.valor_calculado);
+      else proximo.delete(d.id);
       return proximo;
     });
   }
 
   function aprovarSelecionados() {
-    const ids = [...selecionados];
-    if (ids.length === 0) return;
+    if (marcadas.length === 0) return;
     startTransition(async () => {
-      const resultado = await aprovarLote(ids);
-      if (resultado.ok) {
+      const resultado = await executarAcao(() =>
+        aprovarLote(
+          marcadas.map((d) => ({ id: d.id, valor: d.valor_calculado })),
+          empresa.id,
+        ),
+      );
+      if (!resultado.ok) {
+        avisarErro(resultado.error);
+        return;
+      }
+      setSelecionados(new Map());
+      if (resultado.aviso) {
+        toast.warning(resultado.aviso);
+      } else {
         toast.success(
           resultado.atualizadas === 1
             ? "1 despesa aprovada."
             : `${resultado.atualizadas} despesas aprovadas.`,
         );
-        setSelecionados(new Set());
-      } else {
-        toast.error(resultado.error);
       }
     });
   }
 
   return (
     <Card className="shadow-sm">
-      <CardHeader className="flex-row items-center justify-between gap-4">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4">
         <div className="space-y-1.5">
           <CardTitle>Despesas aguardando aprovação</CardTitle>
           <CardDescription>
             {pendentes.length}{" "}
             {pendentes.length === 1 ? "pendente" : "pendentes"} •{" "}
             {formatarBRL(total)}
-            {selecionados.size > 0 && (
+            {marcadas.length > 0 && (
               <>
                 {" "}
-                • {selecionados.size} selecionadas ({formatarBRL(totalSelecionado)}
-                )
+                • {marcadas.length}{" "}
+                {marcadas.length === 1 ? "selecionada" : "selecionadas"} (
+                {formatarBRL(somar(marcadas, (d) => d.valor_calculado))})
               </>
             )}
           </CardDescription>
         </div>
         {pendentes.length > 0 && (
           <Button
-            disabled={selecionados.size === 0 || processando}
+            disabled={marcadas.length === 0 || processando}
             onClick={aprovarSelecionados}
-            className="bg-emerald-600 text-white hover:bg-emerald-700"
+            className="h-11 bg-emerald-700 text-white hover:bg-emerald-800 sm:h-8"
           >
             {processando ? (
               <>
@@ -157,13 +181,14 @@ export function AprovacoesClient({
       <CardContent>
         {pendentes.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            Nenhuma despesa pendente de aprovação.
+            Nenhuma despesa pendente de aprovação. Novos lançamentos da equipe
+            aparecem aqui.
           </p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10">
+                <TableHead className="w-8 @4xl/tabela:w-10">
                   <Checkbox
                     checked={headerState}
                     onCheckedChange={alternarTodos}
@@ -181,6 +206,7 @@ export function AprovacoesClient({
                   chave="data"
                   ordenacao={ordenacao}
                   onOrdenar={alternar}
+                  className={COLUNA_LARGA}
                 >
                   Data
                 </CabecalhoOrdenavel>
@@ -188,16 +214,18 @@ export function AprovacoesClient({
                   chave="tipo"
                   ordenacao={ordenacao}
                   onOrdenar={alternar}
+                  className={COLUNA_LARGA}
                 >
                   Tipo
                 </CabecalhoOrdenavel>
-                <TableHead>Origem</TableHead>
-                <TableHead>Destino</TableHead>
+                <TableHead className={COLUNA_EXTRA}>Origem</TableHead>
+                <TableHead className={COLUNA_LARGA}>Destino</TableHead>
                 <CabecalhoOrdenavel
                   chave="quantidade_km"
                   ordenacao={ordenacao}
                   onOrdenar={alternar}
                   align="right"
+                  className={COLUNA_LARGA}
                 >
                   KM
                 </CabecalhoOrdenavel>
@@ -206,15 +234,22 @@ export function AprovacoesClient({
                   ordenacao={ordenacao}
                   onOrdenar={alternar}
                   align="right"
+                  className={COLUNA_LARGA}
                 >
                   Valor (R$)
                 </CabecalhoOrdenavel>
-                <TableHead className="text-right">Ações</TableHead>
+                <TableHead className="text-right">
+                  <span className={SO_ESTREITA}>Valor e ações</span>
+                  <span className="hidden @4xl/tabela:inline">Ações</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {ordenadas.map((d) => {
-                const marcado = selecionados.has(d.id);
+                const marcado = estaMarcada(d);
+                const selo = d.data < inicioQuinzenaAtual && (
+                  <SeloQuinzena atrasada={d.data < inicioQuinzenaAnterior} />
+                );
                 return (
                   <TableRow
                     key={d.id}
@@ -223,48 +258,53 @@ export function AprovacoesClient({
                     <TableCell>
                       <Checkbox
                         checked={marcado}
-                        onCheckedChange={(v) => alternarUm(d.id, v)}
-                        aria-label={`Selecionar despesa de ${d.usuario_nome}`}
+                        onCheckedChange={(v) => alternarUm(d, v)}
+                        aria-label={`Selecionar despesa de ${d.usuario_nome}, ${formatarData(d.data)}, ${formatarBRL(d.valor_calculado)}`}
                       />
                     </TableCell>
                     <TableCell>
-                      <AnalistaCell nome={d.usuario_nome} />
-                    </TableCell>
-                    <TableCell className="tabular-nums text-muted-foreground">
-                      <span className="flex items-center gap-1.5">
+                      <AnalistaCell nome={d.usuario_nome}>
                         {formatarData(d.data)}
-                        {/* A despesa atravessou a virada: aprovar hoje a joga
-                            no fechamento da quinzena passada, não na vigente. */}
-                        {d.data < inicioQuinzenaAtual && (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-400"
-                            title="Lançamento de quinzena já encerrada — ao aprovar, soma no fechamento daquela quinzena."
-                          >
-                            <CalendarClock className="size-3" />
-                            quinzena anterior
-                          </span>
-                        )}
+                        <TipoBadge tipo={d.tipo} />
+                        {selo}
+                      </AnalistaCell>
+                    </TableCell>
+                    <TableCell
+                      className={cn("tabular-nums text-muted-foreground", COLUNA_LARGA)}
+                    >
+                      <span className="flex flex-col items-start gap-1">
+                        {formatarData(d.data)}
+                        {selo}
                       </span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={COLUNA_LARGA}>
                       <TipoBadge tipo={d.tipo} />
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {d.origem}
+                    <TableCell className={cn("text-muted-foreground", COLUNA_EXTRA)}>
+                      <span className="block max-w-32 truncate" title={d.origem}>
+                        {d.origem}
+                      </span>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {d.destino}
+                    <TableCell className={cn("text-muted-foreground", COLUNA_LARGA)}>
+                      <span className="block max-w-44 truncate" title={d.destino}>
+                        {d.destino}
+                      </span>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
                       {formatarKm(d.quantidade_km)}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">
+                    <TableCell
+                      className={cn("text-right font-medium tabular-nums", COLUNA_LARGA)}
+                    >
                       {formatarBRL(d.valor_calculado)}
                     </TableCell>
-                    <TableCell>
-                      <div className="flex items-center justify-end gap-1">
+                    <TableCell className="max-sm:pl-0">
+                      <p className={cn("text-right font-medium tabular-nums", SO_ESTREITA)}>
+                        {formatarBRL(d.valor_calculado)}
+                      </p>
+                      <div className="flex items-center justify-end @4xl/tabela:gap-1">
                         <DetalhesDespesaButton despesa={d} />
-                        <AprovarDespesaButton id={d.id} nome={d.usuario_nome} />
+                        <AprovarDespesaButton despesa={d} />
                         <NegarDespesaButton id={d.id} nome={d.usuario_nome} />
                       </div>
                     </TableCell>
@@ -276,5 +316,26 @@ export function AprovacoesClient({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** A despesa atravessou a virada: diz em qual aba do Fechamento ela entra se aprovada. */
+function SeloQuinzena({ atrasada }: { atrasada: boolean }) {
+  const Icone = atrasada ? TriangleAlert : CalendarClock;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+        atrasada
+          ? "border-rose-300 bg-rose-50 text-rose-800"
+          : "border-amber-300 bg-amber-50 text-amber-800",
+      )}
+      title={`Ao aprovar, entra na aba "${
+        atrasada ? "Atrasadas" : "Quinzena anterior"
+      }" do Fechamento.`}
+    >
+      <Icone className="hidden size-3 @4xl/tabela:block" />
+      {atrasada ? "atrasada" : "quinzena anterior"}
+    </span>
   );
 }

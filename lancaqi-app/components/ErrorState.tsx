@@ -6,12 +6,10 @@ import { AlertTriangle, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 /**
- * Fallback de error boundary reaproveitado pelos `error.tsx` de cada segmento.
+ * Fallback de error boundary reaproveitado pelos `error.tsx` de cada segmento. Substitui a
+ * página inteira, então traz o `h1` e se anuncia ao leitor de tela.
  *
- * Boundaries DEVEM ser Client Components (React Error Boundary). `tentar` recebe
- * a função de recuperação do segmento — em Next 16.2 o `error.tsx` expõe
- * `unstable_retry` (re-fetch + re-render) e o `reset` clássico; passamos a que
- * o segmento escolher.
+ * `tentar` é o `retry` do segmento, que busca os dados de novo.
  */
 export function ErrorState({
   error,
@@ -19,27 +17,32 @@ export function ErrorState({
   titulo = "Algo deu errado",
   descricao = "Não foi possível carregar esta seção. Tente novamente.",
 }: {
-  error: Error & { digest?: string };
+  /** Um componente cliente pode lançar qualquer valor, não só `Error`. */
+  error: unknown;
   tentar: () => void;
   titulo?: string;
   descricao?: string;
 }) {
+  const { message, digest } = (error ?? {}) as { message?: string; digest?: string };
+
   useEffect(() => {
-    // Observabilidade: no alvo, enviar para um serviço de monitoramento.
-    console.error("ErrorBoundary:", error.message, error.digest);
-  }, [error]);
+    console.error("ErrorBoundary:", message, digest);
+  }, [message, digest]);
 
   return (
-    <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+    <div
+      role="alert"
+      className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center"
+    >
       <div className="flex size-14 items-center justify-center rounded-full bg-destructive/10">
         <AlertTriangle className="size-7 text-destructive" aria-hidden />
       </div>
       <div className="space-y-1">
-        <h2 className="text-base font-semibold">{titulo}</h2>
+        <h1 className="text-base font-semibold">{titulo}</h1>
         <p className="max-w-sm text-sm text-muted-foreground">{descricao}</p>
-        {error.digest && (
-          <p className="pt-1 font-mono text-xs text-muted-foreground/70">
-            ref: {error.digest}
+        {digest && (
+          <p className="pt-1 font-mono text-xs text-muted-foreground">
+            ref: {digest}
           </p>
         )}
       </div>

@@ -4,24 +4,12 @@ import { getUsuarioPerfil } from "@/lib/data/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { ConfiguracoesTaxas } from "@/lib/types";
 
-interface ConfiguracoesTaxasRow {
-  id: number;
-  valor_fixo_escritorio: number | string;
-  taxa_km_moto: number | string;
-  taxa_km_carro: number | string;
-}
-
-// Mesmos padrões de `criar_organizacao()` (30 / 0,50 / 1,00) — fallback resiliente.
-const FALLBACK: ConfiguracoesTaxas = {
-  id: 0,
-  valor_fixo_escritorio: 30,
-  taxa_km_moto: 0.5,
-  taxa_km_carro: 1,
-};
-
 /**
- * Taxas da empresa ativa: uma linha por organização (RLS: leitura para membros).
- * Decimais podem vir como string do PostgREST → normaliza para number.
+ * Taxas da empresa ativa: uma linha por organização, criada junto com ela (RLS: leitura
+ * para membros). Decimais podem vir como string do PostgREST → normaliza para number.
+ *
+ * Sem valores padrão em caso de falha: o gestor os veria no formulário e, ao salvar,
+ * gravaria por cima das taxas reais.
  */
 export async function getConfiguracoesTaxas(): Promise<ConfiguracoesTaxas> {
   const { organizacao } = await getUsuarioPerfil();
@@ -33,18 +21,14 @@ export async function getConfiguracoesTaxas(): Promise<ConfiguracoesTaxas> {
     .single();
 
   if (error || !data) {
-    console.error(
-      "getConfiguracoesTaxas: falha ao ler taxas; usando os valores padrão.",
-      error?.message,
-    );
-    return FALLBACK;
+    console.error("getConfiguracoesTaxas: falha ao ler as taxas.", error?.message);
+    throw new Error("Falha ao carregar as taxas.");
   }
 
-  const row = data as ConfiguracoesTaxasRow;
   return {
-    id: row.id,
-    valor_fixo_escritorio: Number(row.valor_fixo_escritorio),
-    taxa_km_moto: Number(row.taxa_km_moto),
-    taxa_km_carro: Number(row.taxa_km_carro),
+    id: data.id,
+    valor_fixo_escritorio: Number(data.valor_fixo_escritorio),
+    taxa_km_moto: Number(data.taxa_km_moto),
+    taxa_km_carro: Number(data.taxa_km_carro),
   };
 }

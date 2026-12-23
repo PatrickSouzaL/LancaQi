@@ -22,7 +22,8 @@ assíncronos) e confere a documentação embarcada quando tem dúvida.
 - **Transição de estado:** filtrar pelo status de origem e conferir as linhas afetadas com `.select("id")`.
 - **DAL:** `import "server-only"`, linha do banco tipada e mapper para o domínio.
 - **Nomes e comentários:** em português, como no restante do código.
-- **Validar:** `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+- **Validar:** `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run test:http`. Banco ou cálculo:
+  `npm run test:db`.
 
 ## Guardrails
 - Valor financeiro calculado só no servidor, a partir de `configuracoes_taxas`.
@@ -32,5 +33,5 @@ assíncronos) e confere a documentação embarcada quando tem dúvida.
 
 ## Output Contract
 - Arquivos alterados e motivo.
-- Resultado de lint, typecheck e build.
+- Resultado de lint, typecheck, build e de cada suíte de teste.
 - Migrations criadas, com aviso de que a aplicação em produção é HITL.

@@ -10,9 +10,8 @@ const brl = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
-const km = new Intl.NumberFormat("pt-BR", {
-  maximumFractionDigits: 0,
-});
+// A coluna guarda centésimos: arredondar aqui faria a linha não bater com o valor.
+const km = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 
 export function formatarBRL(valor: number): string {
   return brl.format(valor);
@@ -20,6 +19,10 @@ export function formatarBRL(valor: number): string {
 
 export function formatarKm(quantidade: number): string {
   return `${km.format(quantidade)} km`;
+}
+
+export function contarLancamentos(n: number): string {
+  return `${n} ${n === 1 ? "lançamento" : "lançamentos"}`;
 }
 
 /** "2025-06-15" → "15/06/2025". Evita o deslocamento de fuso do `new Date`. */

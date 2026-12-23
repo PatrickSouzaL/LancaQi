@@ -3,14 +3,13 @@ import "server-only";
 import type { Despesa, StatusDespesa, TipoDespesa } from "@/lib/types";
 
 /**
- * Mapeamento Banco → domínio (Visao_Administrador.md / Schema_RLS_Seguranca.md).
+ * Mapeamento Banco → domínio.
  *
  * Centraliza o de/para para evitar divergências:
  * - `usuario_nome` vem do join em `usuarios.nome` (desnormalizado para a UI).
  * - `hora` NÃO existe no schema; é derivada de `criado_em` (timestamptz).
  * - `origem`/`destino` nulos viram "—"; decimais (string do PostgREST) → number.
  * - `valor_declarado`/`descricao` são `null` nos deslocamentos.
- * - `observacao` não existe no schema atual.
  */
 
 /** Linha de `despesas` com o join de `usuarios` (tipagem estrita). */

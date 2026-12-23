@@ -1,16 +1,16 @@
+import type { Metadata } from "next";
+
 import { PageHeading } from "@/components/PageHeading";
 import { DashboardPeriodFilter } from "@/components/dashboard/DashboardPeriodFilter";
 import { ExpenseCharts } from "@/components/dashboard/ExpenseCharts";
 import { RecentMovements } from "@/components/dashboard/RecentMovements";
 import { SummaryCards } from "@/components/dashboard/SummaryCards";
 import { requireAdmin } from "@/lib/data/auth";
+import { getDadosDashboard } from "@/lib/data/dashboard";
 import { getDespesasRecentes } from "@/lib/data/despesas";
-import {
-  getDashboardKpis,
-  getDistribuicaoPorTipo,
-  getGastosPorDia,
-} from "@/lib/data/dashboard";
 import { resolverPeriodoDashboard } from "@/lib/periodo";
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage({
   searchParams,
@@ -28,27 +28,26 @@ export default async function DashboardPage({
   const { chave, periodo, periodoAnterior, from, to } =
     resolverPeriodoDashboard(params);
 
-  // Agregações server-side (nunca somadas no cliente); o cliente recebe sóa
-  // os dados já prontos para os gráficos. Gasto/gráficos = APROVADO; o card
-  // de pendências conta as PENDENTE (ver getDashboardKpis).
-  const [kpis, gastosPorDia, distribuicao, recentes] = await Promise.all([
-    getDashboardKpis(periodo, periodoAnterior),
-    getGastosPorDia(periodo),
-    getDistribuicaoPorTipo(periodo),
+  // O cliente recebe os dados já somados. Gasto e gráficos cobrem aprovadas e pagas do
+  // período; o card de pendências, a fila inteira.
+  const [{ kpis, gastosPorDia, distribuicao }, recentes] = await Promise.all([
+    getDadosDashboard(periodo, periodoAnterior),
     getDespesasRecentes(5),
   ]);
 
   return (
     <>
-      {/* Filtro temporal à direita, na mesma altura do título (slot `acao` do
-          PageHeading: justify-between + items-center). */}
       <PageHeading
         titulo="Dashboard"
-        descricao={`Visão geral das despesas de deslocamento — ${periodo.rotulo}.`}
+        descricao={`Despesas aprovadas e pagas, ${periodo.rotulo}.`}
         acao={<DashboardPeriodFilter chave={chave} from={from} to={to} />}
       />
-      <SummaryCards kpis={kpis} />
-      <ExpenseCharts gastosPorDia={gastosPorDia} distribuicao={distribuicao} />
+      <SummaryCards kpis={kpis} baseComparacao={periodoAnterior.rotulo} />
+      <ExpenseCharts
+        gastosPorDia={gastosPorDia}
+        distribuicao={distribuicao}
+        empresaNova={recentes.length === 0}
+      />
       <RecentMovements despesas={recentes} />
     </>
   );

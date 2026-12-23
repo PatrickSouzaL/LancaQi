@@ -1,12 +1,10 @@
 /**
- * Cálculo da prévia de reembolso.
+ * Cálculo do valor de reembolso, usado na prévia do formulário e na Server Action.
  *
- * ⚠️ Camada de SIMULAÇÃO apenas (UX). Conforme Visao_Analista.md §2, o valor
- * financeiro real NUNCA é confiado a partir do navegador — o back-end refaz o
- * cálculo a partir de `configuracoes_taxas` (ou copia o valor declarado). Esta
- * função existe só para o feedback visual em tempo real no formulário.
+ * ⚠️ A prévia do navegador é só feedback visual: a action refaz a conta com as taxas da
+ * empresa e o trigger `despesas_garantir_integridade` a refaz no banco. As três camadas
+ * precisam dar o mesmo centavo: mudou aqui, mude o trigger.
  *
- * Regra (espelha a referência do schema):
  *   ESCRITORIO         → valor_fixo_escritorio (km ignorado)
  *   MOTO               → km × taxa_km_moto
  *   CARRO              → km × taxa_km_carro
@@ -14,6 +12,24 @@
  */
 import { usaValorDeclarado } from "@/lib/despesas-tipos";
 import type { ConfiguracoesTaxas, TipoDespesa } from "@/lib/types";
+
+/** Maior valor aceito pelas colunas `numeric(10,2)` de valores, taxas e KM. */
+export const VALOR_MAXIMO = 99_999_999.99;
+
+/** Arredonda para centavos. */
+export function arredondar(valor: number): number {
+  return Math.round(valor * 100) / 100;
+}
+
+/**
+ * KM × taxa com o arredondamento de `round(km * taxa, 2)` do Postgres. A conta é feita
+ * em centésimos inteiros: 8,7 × 0,65 em ponto flutuante dá 5,654999… e viraria 5,65 em
+ * vez de 5,66.
+ */
+export function valorPorKm(quantidadeKm: number, taxa: number): number {
+  const centesimos = Math.round(quantidadeKm * 100) * Math.round(taxa * 100);
+  return Math.round(centesimos / 100) / 100;
+}
 
 export function calcularPrevia(
   tipo: TipoDespesa,
@@ -25,11 +41,10 @@ export function calcularPrevia(
     case "ESCRITORIO":
       return taxas.valor_fixo_escritorio;
     case "MOTO":
-      return quantidadeKm * taxas.taxa_km_moto;
+      return valorPorKm(quantidadeKm, taxas.taxa_km_moto);
     case "CARRO":
-      return quantidadeKm * taxas.taxa_km_carro;
+      return valorPorKm(quantidadeKm, taxas.taxa_km_carro);
     default:
-      // Tipos de despesa: o valor é o declarado pelo usuário.
-      return usaValorDeclarado(tipo) ? valorDeclarado : 0;
+      return usaValorDeclarado(tipo) ? arredondar(valorDeclarado) : 0;
   }
 }

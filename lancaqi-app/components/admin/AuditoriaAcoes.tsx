@@ -43,10 +43,17 @@ export function AuditoriaAcoes({
   clientes: OpcaoCliente[];
 }) {
   const [aberto, setAberto] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const pendente = despesa.status === "PENDENTE";
 
+  function onOpenChange(abrir: boolean) {
+    // Fechar no meio do envio descartaria o que foi digitado se a gravação falhar.
+    if (!abrir && salvando) return;
+    setAberto(abrir);
+  }
+
   return (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex items-center justify-end @4xl/tabela:gap-1">
       <DetalhesDespesaButton despesa={despesa} />
       {despesa.status === "APROVADO" && (
         <ReverterAprovacaoButton id={despesa.id} nome={despesa.usuario_nome} />
@@ -58,22 +65,22 @@ export function AuditoriaAcoes({
         />
       )}
       {pendente && (
-        <Sheet open={aberto} onOpenChange={setAberto}>
+        <Sheet open={aberto} onOpenChange={onOpenChange}>
           <SheetTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
-              className="text-muted-foreground hover:text-foreground"
+              className="size-11 text-muted-foreground hover:text-foreground sm:size-8"
               aria-label={`Editar despesa de ${despesa.usuario_nome}`}
             >
               <Pencil className="size-4" />
             </Button>
           </SheetTrigger>
-          <SheetContent className="flex flex-col sm:max-w-md">
+          <SheetContent className="flex flex-col data-[side=right]:w-full sm:max-w-md">
             <SheetHeader>
               <SheetTitle>Editar despesa</SheetTitle>
               <SheetDescription>
-                {despesa.usuario_nome} — o valor é recalculado pelo sistema.
+                {despesa.usuario_nome}. O valor é recalculado pelo sistema.
               </SheetDescription>
             </SheetHeader>
             <div className="flex-1 overflow-y-auto px-4 pb-4">
@@ -83,13 +90,19 @@ export function AuditoriaAcoes({
                 despesa={despesa}
                 comoAdmin
                 onSucesso={() => setAberto(false)}
+                onPendente={setSalvando}
               />
             </div>
           </SheetContent>
         </Sheet>
       )}
 
-      <ExcluirDespesaButton id={despesa.id} somenteIcone />
+      <ExcluirDespesaButton
+        id={despesa.id}
+        alvo={despesa.usuario_nome}
+        somenteIcone
+        className="size-11 sm:size-8"
+      />
     </div>
   );
 }

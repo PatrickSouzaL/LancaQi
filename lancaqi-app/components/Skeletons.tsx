@@ -1,9 +1,10 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 /**
- * Blocos de skeleton reaproveitáveis para os `loading.tsx` (UI_UX_Guidelines
- * §3.2). Mantêm o layout estável durante o streaming — sem saltos de conteúdo.
+ * Blocos de skeleton reaproveitáveis para os `loading.tsx`. Repetem a grade da tela para
+ * o conteúdo não saltar quando chega.
  */
 
 export function PageHeadingSkeleton() {
@@ -18,7 +19,7 @@ export function PageHeadingSkeleton() {
 /** Linha de KPIs do Dashboard (4 cards). */
 export function SummaryCardsSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {Array.from({ length: 4 }).map((_, i) => (
         <Card key={i} className="shadow-sm">
           <CardHeader className="space-y-2">
@@ -65,9 +66,15 @@ export function TableCardSkeleton({
 }
 
 /** Bloco de gráfico (altura fixa para não saltar). */
-export function ChartCardSkeleton({ altura = "h-72" }: { altura?: string }) {
+export function ChartCardSkeleton({
+  altura = "h-72",
+  className,
+}: {
+  altura?: string;
+  className?: string;
+}) {
   return (
-    <Card className="shadow-sm">
+    <Card className={cn("shadow-sm", className)}>
       <CardHeader>
         <Skeleton className="h-5 w-44" />
       </CardHeader>

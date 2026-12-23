@@ -5,7 +5,7 @@
 const MENSAGENS = {
   auth_callback: "Não foi possível concluir o login. Tente novamente.",
   link_invalido:
-    "Este link expirou ou já foi usado. Se você acabou de confirmar o e-mail, tente entrar. Se for recuperação de senha, peça um novo link.",
+    "Este link expirou ou já foi usado. Se você já confirmou o e-mail, tente entrar. Se não, faça o cadastro de novo para receber outro link. Para trocar a senha, use “Esqueci minha senha”.",
   cadastro_fechado:
     "Novos cadastros estão fechados no momento. Tente mais tarde.",
   perfil_ausente:

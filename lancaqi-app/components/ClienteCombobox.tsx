@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -17,13 +17,20 @@ export interface OpcaoCliente {
   nome: string;
 }
 
+/** Ref da opção ativa: roda quando ela passa a ser a ativa, inclusive ao abrir a lista. */
+function rolarAteVisivel(elemento: HTMLElement | null) {
+  elemento?.scrollIntoView({ block: "nearest" });
+}
+
 /**
  * Combobox de cliente com busca: digita → filtra resultados parecidos
  * (case-insensitive); o valor só pode ser definido SELECIONANDO um item da
- * lista (não aceita texto livre). Sem correspondência, mostra "Não encontrado".
+ * lista (não aceita texto livre).
+ *
+ * O foco fica no campo de busca; setas, Home e End movem a opção ativa, Enter escolhe e
+ * Esc fecha.
  *
  * Componente controlado: `value` é o id do cliente selecionado (ou null).
- * Sem dependências novas — usa apenas Popover + Input já presentes.
  */
 export function ClienteCombobox({
   clientes,
@@ -31,6 +38,8 @@ export function ClienteCombobox({
   onChange,
   placeholder = "Selecione um cliente",
   id,
+  ariaLabel,
+  ariaDescribedBy,
   invalid = false,
   disabled = false,
   incluirTodos = false,
@@ -42,6 +51,10 @@ export function ClienteCombobox({
   onChange: (id: string | null) => void;
   placeholder?: string;
   id?: string;
+  /** Nome acessível, para quando não há um `<Label htmlFor>` apontando para `id`. */
+  ariaLabel?: string;
+  /** `id` da mensagem de erro do campo. */
+  ariaDescribedBy?: string;
   invalid?: boolean;
   disabled?: boolean;
   /** Mostra uma opção "todos" (limpa o filtro → onChange(null)). Uso em filtros. */
@@ -52,17 +65,33 @@ export function ClienteCombobox({
 }) {
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
+  const [indiceAtivo, setIndiceAtivo] = useState(0);
+  const idBase = useId();
+  const idLista = `${idBase}-lista`;
+  const idOpcao = (indice: number) => `${idBase}-opcao-${indice}`;
 
   const selecionado = clientes.find((c) => c.id === value) ?? null;
 
-  const filtrados = useMemo(() => {
+  const opcoes = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    if (!termo) return clientes;
-    return clientes.filter((c) => c.nome.toLowerCase().includes(termo));
-  }, [clientes, busca]);
+    if (termo) return clientes.filter((c) => c.nome.toLowerCase().includes(termo));
+    return incluirTodos ? [{ id: null, nome: labelTodos }, ...clientes] : clientes;
+  }, [clientes, busca, incluirTodos, labelTodos]);
+
+  const aviso =
+    clientes.length === 0
+      ? "Nenhum cliente cadastrado."
+      : opcoes.length === 0
+        ? "Não encontrado."
+        : "";
 
   function onOpenChange(next: boolean) {
-    if (next) setBusca(""); // reset da busca ao abrir (handler, não efeito)
+    if (next) {
+      // Reabre sem busca e com a opção escolhida em destaque.
+      setBusca("");
+      const escolhido = clientes.findIndex((c) => c.id === value);
+      setIndiceAtivo(escolhido < 0 ? 0 : escolhido + (incluirTodos ? 1 : 0));
+    }
     setAberto(next);
   }
 
@@ -71,21 +100,56 @@ export function ClienteCombobox({
     setAberto(false);
   }
 
+  function onTeclaNaBusca(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing || opcoes.length === 0) return;
+    const ultimo = opcoes.length - 1;
+    switch (e.key) {
+      case "ArrowDown":
+        setIndiceAtivo(indiceAtivo >= ultimo ? 0 : indiceAtivo + 1);
+        break;
+      case "ArrowUp":
+        setIndiceAtivo(indiceAtivo <= 0 ? ultimo : indiceAtivo - 1);
+        break;
+      case "Home":
+        setIndiceAtivo(0);
+        break;
+      case "End":
+        setIndiceAtivo(ultimo);
+        break;
+      case "Enter": {
+        const opcao = opcoes[indiceAtivo];
+        if (opcao) escolher(opcao.id);
+        break;
+      }
+      default:
+        return;
+    }
+    e.preventDefault();
+  }
+
   return (
-    <Popover open={aberto} onOpenChange={onOpenChange}>
+    // `modal`: dentro de um painel lateral, o bloqueio de rolagem dele também travaria a
+    // lista, que é montada fora do painel.
+    <Popover modal open={aberto} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button
           id={id}
           type="button"
           variant="outline"
           role="combobox"
+          aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
           aria-expanded={aberto}
           aria-invalid={invalid}
           disabled={disabled}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            e.preventDefault();
+            onOpenChange(true);
+          }}
           className={cn(
-            "h-11 w-full justify-between px-3 font-normal",
+            "h-11 w-full min-w-0 justify-between border-input bg-transparent px-3 font-normal",
             !selecionado && "text-muted-foreground",
-            invalid && "border-destructive focus-visible:ring-destructive/20",
             triggerClassName,
           )}
         >
@@ -96,61 +160,72 @@ export function ClienteCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-(--radix-popover-trigger-width) p-0"
+        className="w-(--radix-popover-trigger-width) min-w-56 p-0"
         align="start"
+        aria-label={ariaLabel ?? placeholder}
       >
         <div className="border-b p-2">
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               autoFocus
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={opcoes.length > 0}
+              aria-controls={idLista}
+              aria-activedescendant={
+                opcoes[indiceAtivo] ? idOpcao(indiceAtivo) : undefined
+              }
+              autoComplete="off"
               value={busca}
-              onChange={(e) => setBusca(e.target.value)}
+              onChange={(e) => {
+                setBusca(e.target.value);
+                setIndiceAtivo(0);
+              }}
+              onKeyDown={onTeclaNaBusca}
               placeholder="Pesquisar cliente..."
-              className="h-9 pl-8"
+              className="h-11 pl-8 md:h-9"
               aria-label="Pesquisar cliente"
             />
           </div>
         </div>
-        <div className="max-h-60 overflow-y-auto p-1">
-          {incluirTodos && busca.trim() === "" && (
-            <button
-              type="button"
-              onClick={() => escolher(null)}
+        <div
+          id={idLista}
+          role="listbox"
+          aria-label="Clientes"
+          hidden={opcoes.length === 0}
+          className="max-h-60 overflow-y-auto p-1"
+        >
+          {opcoes.map((opcao, indice) => (
+            <div
+              key={opcao.id ?? "todos"}
+              id={idOpcao(indice)}
+              ref={indice === indiceAtivo ? rolarAteVisivel : undefined}
+              role="option"
+              aria-selected={opcao.id === value}
+              onClick={() => escolher(opcao.id)}
+              onMouseMove={() => setIndiceAtivo(indice)}
               className={cn(
-                "flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-accent",
-                value === null && "bg-accent",
+                "flex min-h-11 cursor-default items-center justify-between gap-2 rounded-md px-2 py-2 text-sm md:min-h-9",
+                indice === indiceAtivo && "bg-accent text-accent-foreground",
               )}
             >
-              <span className="truncate">{labelTodos}</span>
-              {value === null && (
+              <span className="truncate">{opcao.nome}</span>
+              {opcao.id === value && (
                 <Check className="size-4 shrink-0 text-primary" />
               )}
-            </button>
-          )}
-          {filtrados.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              Não encontrado.
-            </p>
-          ) : (
-            filtrados.map((opcao) => (
-              <button
-                key={opcao.id}
-                type="button"
-                onClick={() => escolher(opcao.id)}
-                className={cn(
-                  "flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-accent",
-                  opcao.id === value && "bg-accent",
-                )}
-              >
-                <span className="truncate">{opcao.nome}</span>
-                {opcao.id === value && (
-                  <Check className="size-4 shrink-0 text-primary" />
-                )}
-              </button>
-            ))
-          )}
+            </div>
+          ))}
         </div>
+        {/* Sempre montado: o leitor de tela só anuncia mudanças de uma região existente. */}
+        <p
+          role="status"
+          className={
+            aviso ? "py-6 text-center text-sm text-muted-foreground" : "sr-only"
+          }
+        >
+          {aviso}
+        </p>
       </PopoverContent>
     </Popover>
   );

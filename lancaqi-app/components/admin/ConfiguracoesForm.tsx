@@ -16,6 +16,9 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { avisarErro, executarAcao } from "@/lib/acao-cliente";
+import { arredondar, VALOR_MAXIMO } from "@/lib/calculo";
+import { formatarBRL } from "@/lib/format";
 import type { ConfiguracoesTaxas } from "@/lib/types";
 
 /**
@@ -23,9 +26,12 @@ import type { ConfiguracoesTaxas } from "@/lib/types";
  * da empresa em `configuracoes_taxas` (sempre UPDATE, nunca INSERT).
  *
  * ESCRITORIO é valor FIXO por dia; MOTO/CARRO são R$/km. A validação aqui é só
- * a primeira camada (UX). No alvo, a Server Action revalida com Zod (number ≥ 0)
- * e o papel antes de gravar — e todo `valor_calculado` é recalculado no
- * servidor a partir destes parâmetros.
+ * a primeira camada (UX): a Server Action revalida com Zod e confere o papel antes de
+ * gravar, e todo `valor_calculado` é recalculado no servidor a partir destes parâmetros.
+ *
+ * Com `type="number"` o separador decimal segue o idioma do navegador (vírgula em pt-BR)
+ * e `value` sempre vem com ponto. Texto que ele não entende chega como vazio, que aqui é
+ * erro e nunca zero.
  */
 type CampoTaxa = "valor_fixo_escritorio" | "taxa_km_moto" | "taxa_km_carro";
 
@@ -48,8 +54,14 @@ const CAMPOS: { campo: CampoTaxa; label: string; ajuda: string }[] = [
 ];
 
 export function ConfiguracoesForm({
+  empresaId,
   configuracoes,
 }: {
+  /**
+   * Empresa de onde vieram as taxas. Vem da página, e não do contexto do layout: este não
+   * é refeito ao navegar, e gravar taxa não tem outro id que denuncie a troca.
+   */
+  empresaId: string;
   configuracoes: ConfiguracoesTaxas;
 }) {
   const [valores, setValores] = useState<Record<CampoTaxa, string>>({
@@ -64,12 +76,22 @@ export function ConfiguracoesForm({
     const numero = Number(valor);
     if (valor.trim() === "" || Number.isNaN(numero)) return "Informe um número.";
     if (numero < 0) return "O valor não pode ser negativo.";
+    if (numero > VALOR_MAXIMO) return `O valor máximo é ${formatarBRL(VALOR_MAXIMO)}.`;
+    if (arredondar(numero) !== numero) return "Use até duas casas decimais.";
     return undefined;
   }
 
   function onChange(campo: CampoTaxa, valor: string) {
     setValores((prev) => ({ ...prev, [campo]: valor }));
-    setErros((prev) => ({ ...prev, [campo]: validar(valor) }));
+    // Campo sem erro só é conferido no envio: apagar para redigitar não é engano, e o
+    // leitor de tela anunciaria "Informe um número." a cada troca de valor.
+    if (erros[campo]) setErros((prev) => ({ ...prev, [campo]: validar(valor) }));
+  }
+
+  function mostrarErros(novosErros: Partial<Record<CampoTaxa, string>>) {
+    setErros(novosErros);
+    const primeiro = CAMPOS.find(({ campo }) => novosErros[campo]);
+    if (primeiro) document.getElementById(primeiro.campo)?.focus();
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -81,35 +103,33 @@ export function ConfiguracoesForm({
       const erro = validar(valores[campo]);
       if (erro) novosErros[campo] = erro;
     }
-    setErros(novosErros);
+    mostrarErros(novosErros);
     if (Object.keys(novosErros).length > 0) return;
 
-    // O valor final é revalidado no servidor (Zod + papel); o cliente só
-    // monta o FormData. UPDATE na linha única — nunca INSERT.
     const fd = new FormData();
+    fd.set("empresa", empresaId);
     fd.set("valor_fixo_escritorio", valores.valor_fixo_escritorio);
     fd.set("taxa_km_moto", valores.taxa_km_moto);
     fd.set("taxa_km_carro", valores.taxa_km_carro);
 
     startTransition(async () => {
-      const resultado = await salvarTaxas(fd);
+      const resultado = await executarAcao(() => salvarTaxas(fd));
       if (resultado.ok) {
         toast.success("Taxas atualizadas com sucesso.");
         return;
       }
-      toast.error(resultado.error);
-      if (resultado.fieldErrors) {
-        const mapeados = resultado.fieldErrors as Partial<
-          Record<CampoTaxa, string>
-        >;
-        setErros((prev) => ({ ...prev, ...mapeados }));
-      }
+      avisarErro(resultado.error);
+      if (resultado.fieldErrors) mostrarErros(resultado.fieldErrors);
     });
   }
 
   return (
     <Card className="max-w-2xl shadow-sm">
-      <form onSubmit={onSubmit}>
+      <form
+        onSubmit={onSubmit}
+        noValidate
+        className="flex flex-col gap-(--card-spacing)"
+      >
         <CardHeader>
           <CardTitle>Taxas de Reembolso</CardTitle>
           <CardDescription>
@@ -125,20 +145,32 @@ export function ConfiguracoesForm({
                 type="number"
                 step="0.01"
                 min="0"
+                max={VALOR_MAXIMO}
+                inputMode="decimal"
+                className="h-11"
                 value={valores[campo]}
                 onChange={(e) => onChange(campo, e.target.value)}
                 aria-invalid={Boolean(erros[campo])}
+                aria-describedby={`${campo}-${erros[campo] ? "erro" : "ajuda"}`}
               />
               {erros[campo] ? (
-                <p className="text-xs text-destructive">{erros[campo]}</p>
+                <p
+                  id={`${campo}-erro`}
+                  role="alert"
+                  className="text-xs text-destructive"
+                >
+                  {erros[campo]}
+                </p>
               ) : (
-                <p className="text-xs text-muted-foreground">{ajuda}</p>
+                <p id={`${campo}-ajuda`} className="text-xs text-muted-foreground">
+                  {ajuda}
+                </p>
               )}
             </div>
           ))}
         </CardContent>
         <CardFooter>
-          <Button type="submit" disabled={salvando}>
+          <Button type="submit" disabled={salvando} className="h-11">
             {salvando ? (
               <>
                 <Loader2 className="size-4 animate-spin" />

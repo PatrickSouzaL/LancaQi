@@ -3,6 +3,8 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
+import { OPCOES_COOKIE } from "@/lib/supabase/cookies";
+
 /**
  * Cliente Supabase para Server Components, Server Actions e Route Handlers.
  *
@@ -16,6 +18,7 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      cookieOptions: OPCOES_COOKIE,
       cookies: {
         getAll() {
           return cookieStore.getAll();

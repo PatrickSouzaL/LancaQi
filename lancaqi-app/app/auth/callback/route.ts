@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { destinoPosLogin } from "@/lib/auth/destino";
+import { destinoPosLogin, rotaComConvite } from "@/lib/auth/destino";
 import type { CodigoErroLogin } from "@/lib/auth/mensagens";
 import { lerAcesso } from "@/lib/auth/perfil";
 import { createClient } from "@/lib/supabase/server";
@@ -15,8 +15,10 @@ import { resolverBaseURL } from "@/lib/url";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const base = resolverBaseURL(request);
+  const next = searchParams.get("next") ?? searchParams.get("redirectTo");
+  // Quem veio de um convite não o perde ao cancelar no provedor.
   const falhar = (codigo: CodigoErroLogin) =>
-    NextResponse.redirect(`${base}/login?error=${codigo}`);
+    NextResponse.redirect(`${base}${rotaComConvite("/login", next, codigo)}`);
 
   const code = searchParams.get("code");
   if (!code) {
@@ -36,6 +38,5 @@ export async function GET(request: Request) {
   }
 
   const acesso = await lerAcesso(supabase, data.user.id);
-  const next = searchParams.get("next") ?? searchParams.get("redirectTo");
   return NextResponse.redirect(`${base}${destinoPosLogin(acesso, next)}`);
 }

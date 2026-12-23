@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 
+import { CelulaPrincipal } from "@/components/admin/AnalistaCell";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -14,6 +15,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
+  COLUNA_LARGA,
   Table,
   TableBody,
   TableCell,
@@ -21,36 +23,37 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { somar } from "@/lib/agregacoes";
 import { SEM_CLIENTE_ID } from "@/lib/clientes-fechamento";
-import { formatarBRL, formatarKm } from "@/lib/format";
+import { contarLancamentos, formatarBRL, formatarKm } from "@/lib/format";
 import type { ResumoFechamentoCliente } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 /**
- * Resumo das pendentes por cliente com filtro opcional de clientes internos
- * (`clientes.interno`). O toggle apenas ajusta a visão da tela; o
- * total exibido acompanha as linhas visíveis. Client component só por causa do
- * estado do checkbox — os dados chegam prontos do servidor.
+ * Resumo do fechamento por cliente com filtro opcional de clientes internos
+ * (`clientes.interno`). O total acompanha as linhas visíveis, e o valor oculto aparece
+ * ao lado para a conta fechar com o resumo por analista. Client component só por causa
+ * do estado do checkbox: os dados chegam prontos do servidor.
  */
 export function ResumoClientesCard({
   resumoClientes,
-  periodoRotulo,
-  queryPeriodo = "",
+  titulo,
+  queryExport,
 }: {
   resumoClientes: ResumoFechamentoCliente[];
-  periodoRotulo: string;
-  /** `"?periodo=anterior"` no modo consulta; vazio na quinzena vigente. */
-  queryPeriodo?: string;
+  /** Recorte exibido, ex.: "Quinzena de 1–15 dez 2026". */
+  titulo: string;
+  /** Recorte e empresa exibidos, para o arquivo cobrir o que está na tela. */
+  queryExport: string;
 }) {
   const [ocultarInternos, setOcultarInternos] = useState(true);
   const checkboxId = useId();
 
-  // Combina os filtros no link de download: `internos=1` espelha o toggle e
-  // `periodo=anterior` acompanha a quinzena consultada na tela.
+  // `internos=1` espelha o checkbox da tela no arquivo.
   function hrefExport(base: string): string {
-    const partes: string[] = [];
-    if (!ocultarInternos) partes.push("internos=1");
-    if (queryPeriodo) partes.push("periodo=anterior");
-    return partes.length ? `${base}?${partes.join("&")}` : base;
+    const params = new URLSearchParams(queryExport);
+    if (!ocultarInternos) params.set("internos", "1");
+    return `${base}?${params}`;
   }
 
   // Só faz sentido oferecer o toggle quando há algum cliente interno no período.
@@ -67,17 +70,25 @@ export function ResumoClientesCard({
     [resumoClientes, ocultarInternos],
   );
 
-  const totalVisivel = useMemo(
-    () => visiveis.reduce((soma, r) => soma + r.totalPendente, 0),
-    [visiveis],
-  );
+  const totalOculto = ocultarInternos
+    ? somar(
+        resumoClientes.filter((r) => r.interno),
+        (r) => r.totalPendente,
+      )
+    : 0;
 
   return (
     <Card className="shadow-sm">
-      <CardHeader>
+      <CardHeader className="max-sm:grid-cols-1!">
         <CardTitle>Resumo por Cliente</CardTitle>
         <CardDescription>
-          Quinzena de {periodoRotulo} • {formatarBRL(totalVisivel)}
+          {titulo} • {formatarBRL(somar(visiveis, (r) => r.totalPendente))}
+          {totalOculto > 0 && (
+            <>
+              {" "}
+              • mais {formatarBRL(totalOculto)} em clientes internos ocultos
+            </>
+          )}
         </CardDescription>
         {temInternos && (
           <div className="mt-2 flex items-center gap-2">
@@ -95,23 +106,14 @@ export function ResumoClientesCard({
           </div>
         )}
         {visiveis.length > 0 && (
-          <CardAction className="flex gap-2">
-            {/* Downloads server-side (GET autenticado): resumo por cliente, com
-                uma aba/seção por cliente + resumo. Os filtros da tela (internos
-                e quinzena) viajam na query. */}
-            <Button variant="outline" asChild>
-              <a
-                href={hrefExport("/admin/fechamento/export/clientes")}
-                download
-              >
+          <CardAction className="flex flex-wrap gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:justify-self-start">
+            <Button variant="outline" asChild className="h-11 sm:h-8">
+              <a href={hrefExport("/admin/fechamento/export/clientes")}>
                 Exportar Excel
               </a>
             </Button>
-            <Button variant="outline" asChild>
-              <a
-                href={hrefExport("/admin/fechamento/export/clientes/pdf")}
-                download="resumo-clientes.pdf"
-              >
+            <Button variant="outline" asChild className="h-11 sm:h-8">
+              <a href={hrefExport("/admin/fechamento/export/clientes/pdf")}>
                 Exportar PDF
               </a>
             </Button>
@@ -121,15 +123,17 @@ export function ResumoClientesCard({
       <CardContent>
         {visiveis.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            Nenhuma despesa pendente no período.
+            {temInternos
+              ? 'Só há despesas de clientes internos neste período. Desmarque "Ocultar clientes internos" para ver.'
+              : "Nenhuma despesa aprovada no período."}
           </p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Cliente</TableHead>
-                <TableHead className="text-right">Lançamentos</TableHead>
-                <TableHead className="text-right">KM</TableHead>
+                <TableHead className={cn("text-right", COLUNA_LARGA)}>Lançamentos</TableHead>
+                <TableHead className={cn("text-right", COLUNA_LARGA)}>KM</TableHead>
                 <TableHead className="text-right">Total (R$)</TableHead>
               </TableRow>
             </TableHeader>
@@ -139,18 +143,17 @@ export function ResumoClientesCard({
                 return (
                   <TableRow key={r.cliente_id}>
                     <TableCell
-                      className={
-                        semCliente
-                          ? "italic text-muted-foreground"
-                          : "font-medium"
-                      }
+                      className={cn(semCliente && "text-muted-foreground italic")}
                     >
-                      {r.cliente_nome}
+                      <CelulaPrincipal titulo={r.cliente_nome}>
+                        {contarLancamentos(r.quantidadeLancamentos)}
+                        {r.totalKm > 0 && ` · ${formatarKm(r.totalKm)}`}
+                      </CelulaPrincipal>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
                       {r.quantidadeLancamentos}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
                       {formatarKm(r.totalKm)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums font-medium">

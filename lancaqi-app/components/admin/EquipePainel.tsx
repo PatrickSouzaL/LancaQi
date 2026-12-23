@@ -24,7 +24,10 @@ import type { ConvitePendente, Membro, PapelOrganizacao, Usuario } from "@/lib/t
 const podeGerenciar = (quem: PapelOrganizacao, alvo: PapelOrganizacao) =>
   alvo !== "OWNER" && (quem === "OWNER" || alvo === "ANALISTA");
 
-/** Convidar, convites em aberto e membros da empresa ativa (Server Component). */
+/**
+ * Convidar, convites em aberto e membros da empresa ativa (Server Component). Em telas
+ * estreitas as colunas de apoio descem para baixo do nome, e a ação continua visível.
+ */
 export function EquipePainel({
   usuario,
   membros,
@@ -64,17 +67,24 @@ export function EquipePainel({
               <TableHeader>
                 <TableRow>
                   <TableHead>E-mail</TableHead>
-                  <TableHead>Papel</TableHead>
-                  <TableHead>Válido até</TableHead>
+                  <TableHead className="hidden lg:table-cell">Papel</TableHead>
+                  <TableHead className="hidden lg:table-cell">Válido até</TableHead>
                   <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {convites.map((c) => (
                   <TableRow key={c.id}>
-                    <TableCell className="font-medium">{c.email}</TableCell>
-                    <TableCell>{ROTULO_PAPEL[c.papel]}</TableCell>
-                    <TableCell className="tabular-nums text-muted-foreground">
+                    <TableCell className="min-w-36 font-medium wrap-anywhere whitespace-normal">
+                      {c.email}
+                      <p className="mt-1 text-xs font-normal text-muted-foreground tabular-nums lg:hidden">
+                        {ROTULO_PAPEL[c.papel]}, válido até {formatarDiaDe(c.expira_em)}
+                      </p>
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell">
+                      {ROTULO_PAPEL[c.papel]}
+                    </TableCell>
+                    <TableCell className="hidden text-muted-foreground tabular-nums lg:table-cell">
                       {formatarDiaDe(c.expira_em)}
                     </TableCell>
                     <TableCell className="text-right">
@@ -102,31 +112,40 @@ export function EquipePainel({
             <TableHeader>
               <TableRow>
                 <TableHead>Nome</TableHead>
-                <TableHead>E-mail</TableHead>
-                <TableHead>Papel</TableHead>
-                <TableHead>Desde</TableHead>
-                <TableHead>Acesso</TableHead>
+                <TableHead className="hidden lg:table-cell">E-mail</TableHead>
+                <TableHead className="hidden lg:table-cell">Papel</TableHead>
+                <TableHead className="hidden lg:table-cell">Desde</TableHead>
+                <TableHead className="hidden lg:table-cell">Acesso</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {membros.map((m) => (
                 <TableRow key={m.id}>
-                  <TableCell className="font-medium">
+                  <TableCell className="min-w-28 font-medium wrap-anywhere whitespace-normal">
                     {m.nome}
                     {m.usuario_id === usuario.id && (
                       <span className="font-normal text-muted-foreground"> (você)</span>
                     )}
+                    <div className="mt-1 space-y-1 text-xs font-normal text-muted-foreground lg:hidden">
+                      <p>{m.email}</p>
+                      <p className="tabular-nums">
+                        {ROTULO_PAPEL[m.papel]}, desde {formatarDiaDe(m.criado_em)}
+                      </p>
+                      <AcessoBadge ativo={m.ativo} />
+                    </div>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{m.email}</TableCell>
-                  <TableCell>{ROTULO_PAPEL[m.papel]}</TableCell>
-                  <TableCell className="tabular-nums text-muted-foreground">
+                  <TableCell className="hidden min-w-36 wrap-anywhere whitespace-normal text-muted-foreground lg:table-cell">
+                    {m.email}
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell">
+                    {ROTULO_PAPEL[m.papel]}
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground tabular-nums lg:table-cell">
                     {formatarDiaDe(m.criado_em)}
                   </TableCell>
-                  <TableCell>
-                    <Badge variant={m.ativo ? "secondary" : "outline"}>
-                      {m.ativo ? "Ativo" : "Desativado"}
-                    </Badge>
+                  <TableCell className="hidden lg:table-cell">
+                    <AcessoBadge ativo={m.ativo} />
                   </TableCell>
                   <TableCell className="text-right">
                     {m.usuario_id !== usuario.id &&
@@ -141,5 +160,13 @@ export function EquipePainel({
         </CardContent>
       </Card>
     </>
+  );
+}
+
+function AcessoBadge({ ativo }: { ativo: boolean }) {
+  return (
+    <Badge variant={ativo ? "secondary" : "outline"}>
+      {ativo ? "Ativo" : "Desativado"}
+    </Badge>
   );
 }

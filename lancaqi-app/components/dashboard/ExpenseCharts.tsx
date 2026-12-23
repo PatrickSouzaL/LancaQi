@@ -2,6 +2,7 @@
 
 // Client por conta do Recharts (usa hooks/medições no browser).
 import { useMemo } from "react";
+import Link from "next/link";
 import {
   Bar,
   BarChart,
@@ -13,6 +14,7 @@ import {
 } from "recharts";
 import type { TooltipContentProps } from "recharts";
 
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -25,33 +27,76 @@ import {
   ChartLegend,
   ChartLegendContent,
   ChartTooltip,
-  ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { formatarBRL } from "@/lib/format";
-import type { DistribuicaoTipo, GastoDiario } from "@/lib/types";
+import { somar } from "@/lib/agregacoes";
+import { formatarBRL, formatarData, labelTipo } from "@/lib/format";
+import type { DistribuicaoTipo, GastoDiario, TipoDespesa } from "@/lib/types";
 
-// Paleta harmonizada com a cor da marca (azul #5BBAE8). As duas primeiras
-// chaves (categorias) alimentam a barra empilhada; as demais (tipos) alimentam
-// o donut de distribuição.
+// Uma cor por série, a mesma nos dois gráficos. Os tokens `--chart-*` foram escolhidos em
+// conjunto para continuarem distintos entre si com daltonismo: não reaproveite uma cor
+// para outra série nem acrescente uma sem conferir todos os pares.
 const chartConfig = {
-  // Categorias (barra empilhada)
-  DESLOCAMENTO: { label: "Deslocamento", color: "#1f7fb5" },
-  DESPESA: { label: "Despesa", color: "#5BBAE8" },
-  // Tipos (donut)
-  ESCRITORIO: { label: "Escritório", color: "#cbd5e1" },
-  CARRO: { label: "Carro", color: "#1f7fb5" },
-  MOTO: { label: "Moto", color: "#5BBAE8" },
-  PEDAGIO: { label: "Pedágio", color: "#f97316" },
-  ESTACIONAMENTO: { label: "Estacionamento", color: "#eab308" },
-  ALIMENTACAO_EXTERNA: { label: "Alimentação", color: "#f43f5e" },
-  ALMOCO_CLIENTE: { label: "Almoço c/ cliente", color: "#ec4899" },
-  LICENCA_SOFTWARE: { label: "Licença de software", color: "#8b5cf6" },
-  EQUIPAMENTO: { label: "Equipamento", color: "#6366f1" },
-  HOSPEDAGEM: { label: "Hospedagem", color: "#14b8a6" },
-  PASSAGEM: { label: "Passagem", color: "#06b6d4" },
-  OUTROS: { label: "Outros", color: "#6b7280" },
+  ESCRITORIO: { label: "Escritório", color: "var(--chart-1)" },
+  CARRO: { label: "Carro", color: "var(--chart-2)" },
+  MOTO: { label: "Moto", color: "var(--chart-3)" },
+  DESLOCAMENTO: { label: "Deslocamento", color: "var(--chart-4)" },
+  DESPESA: { label: "Despesa", color: "var(--chart-5)" },
 } satisfies ChartConfig;
+
+/** Tipos com cor própria no donut. Os demais dividem a cor neutra e viram uma fatia só. */
+const COR_DO_TIPO: Partial<Record<TipoDespesa, string>> = {
+  ESCRITORIO: chartConfig.ESCRITORIO.color,
+  CARRO: chartConfig.CARRO.color,
+  MOTO: chartConfig.MOTO.color,
+  ALIMENTACAO_EXTERNA: "var(--chart-6)",
+  HOSPEDAGEM: "var(--chart-7)",
+};
+const COR_DEMAIS = "var(--chart-8)";
+
+interface Fatia {
+  rotulo: string;
+  valor: number;
+  fill: string;
+  /** Tipos reunidos em "Demais tipos", para a legenda não esconder nenhum valor. */
+  detalhe: DistribuicaoTipo[];
+}
+
+function montarFatias(distribuicao: DistribuicaoTipo[]): Fatia[] {
+  const fatias: Fatia[] = [];
+  const demais: DistribuicaoTipo[] = [];
+  for (const d of distribuicao) {
+    const fill = COR_DO_TIPO[d.tipo];
+    if (fill) {
+      fatias.push({ rotulo: labelTipo(d.tipo), valor: d.valor, fill, detalhe: [] });
+    } else {
+      demais.push(d);
+    }
+  }
+  if (demais.length === 1) {
+    fatias.push({
+      rotulo: labelTipo(demais[0].tipo),
+      valor: demais[0].valor,
+      fill: COR_DEMAIS,
+      detalhe: [],
+    });
+  } else if (demais.length > 1) {
+    fatias.push({
+      rotulo: "Demais tipos",
+      valor: somar(demais, (d) => d.valor),
+      fill: COR_DEMAIS,
+      detalhe: demais,
+    });
+  }
+  return fatias;
+}
+
+function participacao(valor: number, total: number): string {
+  return (valor / total).toLocaleString("pt-BR", {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
+}
 
 function rotuloDia(iso: string): string {
   const [, mes, dia] = iso.split("-");
@@ -61,8 +106,44 @@ function rotuloDia(iso: string): string {
 /** Séries empilhadas do gráfico de barras (chaves de dado). */
 type SerieBarra = "ESCRITORIO" | "CARRO" | "MOTO" | "DESLOCAMENTO" | "DESPESA";
 
+/** Comum a todas as barras: o contorno na cor do cartão separa os segmentos da pilha. */
+const BARRA = {
+  stackId: "a",
+  maxBarSize: 32,
+  stroke: "var(--card)",
+  strokeWidth: 1,
+} as const;
+
 /** Canto arredondado aplicado ao topo da pilha. */
 const RAIO_TOPO: [number, number, number, number] = [4, 4, 0, 0];
+
+function LinhaTooltip({
+  cor,
+  rotulo,
+  valor,
+}: {
+  cor?: string;
+  rotulo: string;
+  valor: number;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-6">
+      <div className="flex items-center gap-1.5">
+        <span
+          className="size-2.5 shrink-0 rounded-[2px]"
+          style={{ backgroundColor: cor }}
+        />
+        <span className="text-muted-foreground">{rotulo}</span>
+      </div>
+      <span className="font-mono font-medium tabular-nums text-foreground">
+        {formatarBRL(valor)}
+      </span>
+    </div>
+  );
+}
+
+const CAIXA_TOOLTIP =
+  "grid min-w-40 gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl";
 
 /**
  * Tooltip do gráfico de barras. Lista só as séries com valor > 0 (nos dias com
@@ -79,29 +160,18 @@ function TooltipGastos({
   if (!itens.length) return null;
 
   return (
-    <div className="grid min-w-40 gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+    <div className={CAIXA_TOOLTIP}>
       <div className="font-medium">{rotuloDia(String(label))}</div>
       <div className="grid gap-1.5">
         {itens.map((item) => {
           const chave = String(item.dataKey) as keyof typeof chartConfig;
           return (
-            <div
-              key={String(item.dataKey)}
-              className="flex items-center justify-between gap-6"
-            >
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="size-2.5 shrink-0 rounded-[2px]"
-                  style={{ backgroundColor: item.color }}
-                />
-                <span className="text-muted-foreground">
-                  {chartConfig[chave]?.label ?? String(item.name)}
-                </span>
-              </div>
-              <span className="font-mono font-medium tabular-nums text-foreground">
-                {formatarBRL(Number(item.value))}
-              </span>
-            </div>
+            <LinhaTooltip
+              key={chave}
+              cor={item.color}
+              rotulo={chartConfig[chave].label}
+              valor={Number(item.value)}
+            />
           );
         })}
       </div>
@@ -109,17 +179,134 @@ function TooltipGastos({
   );
 }
 
+/** Os mesmos valores das barras em texto, para leitor de tela. */
+function TabelaPorDia({ gastosPorDia }: { gastosPorDia: GastoDiario[] }) {
+  return (
+    <div className="sr-only">
+      <table>
+        <caption>Gastos por dia</caption>
+        <thead>
+          <tr>
+            <th scope="col">Dia</th>
+            <th scope="col">Escritório</th>
+            <th scope="col">Carro</th>
+            <th scope="col">Moto</th>
+            <th scope="col">Despesa</th>
+          </tr>
+        </thead>
+        <tbody>
+          {gastosPorDia.map((g) => (
+            <tr key={g.data}>
+              <th scope="row">{formatarData(g.data)}</th>
+              <td>{formatarBRL(g.ESCRITORIO)}</td>
+              <td>{formatarBRL(g.CARRO)}</td>
+              <td>{formatarBRL(g.MOTO)}</td>
+              <td>{formatarBRL(g.DESPESA)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Legenda do donut: tipo, valor e participação, sem depender da cor nem do tooltip. */
+function LegendaTipos({ fatias, total }: { fatias: Fatia[]; total: number }) {
+  return (
+    <ul className="w-full min-w-0 space-y-1.5 text-sm">
+      {fatias.map((f) => (
+        <li key={f.rotulo}>
+          <LinhaLegenda cor={f.fill} rotulo={f.rotulo} valor={f.valor} total={total} />
+          {f.detalhe.length > 0 && (
+            <ul className="mt-1 space-y-1 pl-4 text-xs">
+              {f.detalhe.map((d) => (
+                <li key={d.tipo}>
+                  <LinhaLegenda
+                    rotulo={labelTipo(d.tipo)}
+                    valor={d.valor}
+                    total={total}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LinhaLegenda({
+  cor,
+  rotulo,
+  valor,
+  total,
+}: {
+  cor?: string;
+  rotulo: string;
+  valor: number;
+  total: number;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      {cor && (
+        <span
+          className="size-2.5 shrink-0 rounded-[2px]"
+          style={{ backgroundColor: cor }}
+          aria-hidden
+        />
+      )}
+      <span className="min-w-0 flex-1 text-muted-foreground">{rotulo}</span>
+      <span className="font-medium tabular-nums">{formatarBRL(valor)}</span>
+      <span className="w-12 shrink-0 text-right tabular-nums text-muted-foreground">
+        {participacao(valor, total)}
+      </span>
+    </div>
+  );
+}
+
+/** Tooltip do donut: tipo e valor da fatia apontada. */
+function TooltipFatia({
+  active,
+  payload,
+}: Partial<TooltipContentProps<number, string>>) {
+  const fatia = payload?.[0]?.payload as Fatia | undefined;
+  if (!active || !fatia) return null;
+  return (
+    <div className={CAIXA_TOOLTIP}>
+      <LinhaTooltip cor={fatia.fill} rotulo={fatia.rotulo} valor={fatia.valor} />
+    </div>
+  );
+}
+
+const PRIMEIROS_PASSOS = [
+  { rotulo: "Cadastrar clientes", href: "/admin/clientes" },
+  { rotulo: "Convidar equipe", href: "/admin/equipe" },
+  { rotulo: "Conferir taxas", href: "/admin/configuracoes" },
+];
+
+/** Ocupa o lugar do gráfico quando não há valor aprovado para mostrar. */
+function GraficoVazio({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-64 w-full flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+      {children}
+    </div>
+  );
+}
+
 export function ExpenseCharts({
   gastosPorDia,
   distribuicao,
+  empresaNova,
 }: {
   gastosPorDia: GastoDiario[];
   distribuicao: DistribuicaoTipo[];
+  /** A empresa ainda não tem lançamento algum: o vazio mostra os primeiros passos. */
+  empresaNova: boolean;
 }) {
-  const total = useMemo(
-    () => distribuicao.reduce((soma, d) => soma + d.valor, 0),
-    [distribuicao],
-  );
+  const total = somar(distribuicao, (d) => d.valor);
+  const vazio = total === 0;
+  const fatias = useMemo(() => montarFatias(distribuicao), [distribuicao]);
 
   // Barras empilhadas por dia. Valor 0 vira null → recharts não desenha o
   // segmento nem lista no tooltip. Dias COM despesa: deslocamento agregado numa
@@ -169,165 +356,184 @@ export function ExpenseCharts({
       ? "DESLOCAMENTO"
       : null;
 
-  const dadosDonut = useMemo(
-    () =>
-      distribuicao.map((d) => ({
-        tipo: d.tipo,
-        valor: d.valor,
-        fill: chartConfig[d.tipo].color,
-      })),
-    [distribuicao],
-  );
-
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <Card className="shadow-sm lg:col-span-2">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <Card className="shadow-sm xl:col-span-2">
         <CardHeader>
           <CardTitle>Gastos por Dia</CardTitle>
           <CardDescription>
-            Evolução diária da quinzena — deslocamento detalhado por tipo nos
-            dias sem despesa
+            Evolução diária no período. Nos dias com despesa, o deslocamento aparece
+            somado.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <ChartContainer config={chartConfig} className="h-64 w-full">
-            <BarChart accessibilityLayer data={dadosBarra}>
-              <CartesianGrid vertical={false} />
-              <XAxis
-                dataKey="data"
-                tickLine={false}
-                axisLine={false}
-                tickMargin={8}
-                tickFormatter={rotuloDia}
-              />
-              <ChartTooltip content={<TooltipGastos />} />
-              <ChartLegend content={<ChartLegendContent className="text-xs" />} />
-              {/* Detalhe do deslocamento (dias sem despesa). Só renderiza a
-                  série que tem dado — a legenda acompanha. */}
-              {seriesAtivas.ESCRITORIO && (
-                <Bar
-                  dataKey="ESCRITORIO"
-                  stackId="a"
-                  fill="var(--color-ESCRITORIO)"
-                  radius={topoDetalhe === "ESCRITORIO" ? RAIO_TOPO : undefined}
-                />
+          {vazio ? (
+            <GraficoVazio>
+              {empresaNova ? (
+                <>
+                  <p>
+                    Nenhuma despesa lançada ainda. Deixe a empresa pronta para os
+                    primeiros lançamentos.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {PRIMEIROS_PASSOS.map((passo) => (
+                      <Button
+                        key={passo.href}
+                        variant="outline"
+                        asChild
+                        className="h-11 text-foreground sm:h-9"
+                      >
+                        <Link href={passo.href}>{passo.rotulo}</Link>
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p>
+                  Nenhuma despesa aprovada neste período. Escolha outro período ou
+                  confira a fila de aprovações.
+                </p>
               )}
-              {seriesAtivas.CARRO && (
-                <Bar
-                  dataKey="CARRO"
-                  stackId="a"
-                  fill="var(--color-CARRO)"
-                  radius={topoDetalhe === "CARRO" ? RAIO_TOPO : undefined}
-                />
-              )}
-              {seriesAtivas.MOTO && (
-                <Bar
-                  dataKey="MOTO"
-                  stackId="a"
-                  fill="var(--color-MOTO)"
-                  radius={topoDetalhe === "MOTO" ? RAIO_TOPO : undefined}
-                />
-              )}
-              {/* Deslocamento agregado + despesa (dias com despesa). */}
-              {seriesAtivas.DESLOCAMENTO && (
-                <Bar
-                  dataKey="DESLOCAMENTO"
-                  stackId="a"
-                  fill="var(--color-DESLOCAMENTO)"
-                  radius={topoAgregado === "DESLOCAMENTO" ? RAIO_TOPO : undefined}
-                />
-              )}
-              {seriesAtivas.DESPESA && (
-                <Bar
-                  dataKey="DESPESA"
-                  stackId="a"
-                  fill="var(--color-DESPESA)"
-                  radius={topoAgregado === "DESPESA" ? RAIO_TOPO : undefined}
-                />
-              )}
-            </BarChart>
-          </ChartContainer>
+            </GraficoVazio>
+          ) : (
+            <>
+              <ChartContainer config={chartConfig} className="aspect-auto h-64 w-full xl:h-96">
+                <BarChart
+                  accessibilityLayer
+                  data={dadosBarra}
+                  aria-label="Gráfico de gastos por dia. Use as setas para percorrer os dias."
+                >
+                  <CartesianGrid vertical={false} />
+                  <XAxis
+                    dataKey="data"
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
+                    tickFormatter={rotuloDia}
+                  />
+                  <ChartTooltip content={<TooltipGastos />} />
+                  <ChartLegend
+                    // Sem isto a legenda sai em ordem alfabética, não na da pilha.
+                    itemSorter={null}
+                    content={
+                      <ChartLegendContent className="flex-wrap gap-x-4 gap-y-1 text-xs" />
+                    }
+                  />
+                  {/* Detalhe do deslocamento (dias sem despesa). Só renderiza a
+                      série que tem dado — a legenda acompanha. */}
+                  {seriesAtivas.ESCRITORIO && (
+                    <Bar
+                      dataKey="ESCRITORIO"
+                      {...BARRA}
+                      fill="var(--color-ESCRITORIO)"
+                      radius={topoDetalhe === "ESCRITORIO" ? RAIO_TOPO : undefined}
+                    />
+                  )}
+                  {seriesAtivas.CARRO && (
+                    <Bar
+                      dataKey="CARRO"
+                      {...BARRA}
+                      fill="var(--color-CARRO)"
+                      radius={topoDetalhe === "CARRO" ? RAIO_TOPO : undefined}
+                    />
+                  )}
+                  {seriesAtivas.MOTO && (
+                    <Bar
+                      dataKey="MOTO"
+                      {...BARRA}
+                      fill="var(--color-MOTO)"
+                      radius={topoDetalhe === "MOTO" ? RAIO_TOPO : undefined}
+                    />
+                  )}
+                  {/* Deslocamento agregado + despesa (dias com despesa). */}
+                  {seriesAtivas.DESLOCAMENTO && (
+                    <Bar
+                      dataKey="DESLOCAMENTO"
+                      {...BARRA}
+                      fill="var(--color-DESLOCAMENTO)"
+                      radius={topoAgregado === "DESLOCAMENTO" ? RAIO_TOPO : undefined}
+                    />
+                  )}
+                  {seriesAtivas.DESPESA && (
+                    <Bar
+                      dataKey="DESPESA"
+                      {...BARRA}
+                      fill="var(--color-DESPESA)"
+                      radius={topoAgregado === "DESPESA" ? RAIO_TOPO : undefined}
+                    />
+                  )}
+                </BarChart>
+              </ChartContainer>
+              <TabelaPorDia gastosPorDia={gastosPorDia} />
+            </>
+          )}
         </CardContent>
       </Card>
 
       <Card className="shadow-sm">
         <CardHeader>
           <CardTitle>Distribuição por Tipo</CardTitle>
-          <CardDescription>Participação no total da quinzena</CardDescription>
+          <CardDescription>Participação no total do período</CardDescription>
         </CardHeader>
         <CardContent>
-          <ChartContainer
-            config={chartConfig}
-            className="mx-auto aspect-square h-64"
-          >
-            <PieChart>
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    nameKey="tipo"
-                    hideLabel
-                    // Linha custom: cor da fatia + tipo + valor em BRL, com folga
-                    // entre o rótulo e o valor para leitura clara.
-                    formatter={(value, name, item) => (
-                      <div className="flex w-full items-center justify-between gap-6">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="size-2.5 shrink-0 rounded-[2px]"
-                            style={{
-                              backgroundColor: item.payload?.fill ?? item.color,
-                            }}
-                          />
-                          <span className="text-muted-foreground">
-                            {chartConfig[name as keyof typeof chartConfig]
-                              ?.label ?? name}
-                          </span>
-                        </div>
-                        <span className="font-mono font-medium tabular-nums text-foreground">
-                          {formatarBRL(Number(value))}
-                        </span>
-                      </div>
-                    )}
-                  />
-                }
-              />
-              <Pie
-                data={dadosDonut}
-                dataKey="valor"
-                nameKey="tipo"
-                innerRadius={70}
-                strokeWidth={4}
+          {vazio ? (
+            <GraficoVazio>
+              <p>A divisão por tipo aparece quando houver despesa aprovada.</p>
+            </GraficoVazio>
+          ) : (
+            <div className="flex flex-col items-center gap-4 lg:flex-row lg:gap-8 xl:flex-col xl:gap-4">
+              {/* A legenda ao lado traz os mesmos dados em texto. */}
+              <ChartContainer
+                config={chartConfig}
+                aria-hidden
+                className="aspect-square w-full max-w-64 shrink-0"
               >
-                <Label
-                  content={({ viewBox }) => {
-                    if (!viewBox || !("cx" in viewBox)) return null;
-                    return (
-                      <text
-                        x={viewBox.cx}
-                        y={viewBox.cy}
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                      >
-                        <tspan
-                          x={viewBox.cx}
-                          y={(viewBox.cy ?? 0) - 8}
-                          className="fill-foreground text-lg font-semibold tabular-nums"
-                        >
-                          {formatarBRL(total)}
-                        </tspan>
-                        <tspan
-                          x={viewBox.cx}
-                          y={(viewBox.cy ?? 0) + 14}
-                          className="fill-muted-foreground text-xs"
-                        >
-                          Total
-                        </tspan>
-                      </text>
-                    );
-                  }}
-                />
-              </Pie>
-            </PieChart>
-          </ChartContainer>
+                <PieChart accessibilityLayer={false}>
+                  <ChartTooltip content={<TooltipFatia />} />
+                  <Pie
+                    data={fatias}
+                    dataKey="valor"
+                    nameKey="rotulo"
+                    innerRadius="65%"
+                    outerRadius="95%"
+                    stroke="var(--card)"
+                    strokeWidth={2}
+                    rootTabIndex={-1}
+                  >
+                    <Label
+                      content={({ viewBox }) => {
+                        if (!viewBox || !("cx" in viewBox)) return null;
+                        return (
+                          <text
+                            x={viewBox.cx}
+                            y={viewBox.cy}
+                            textAnchor="middle"
+                            dominantBaseline="middle"
+                          >
+                            <tspan
+                              x={viewBox.cx}
+                              y={(viewBox.cy ?? 0) - 8}
+                              className="fill-foreground text-lg font-semibold tabular-nums"
+                            >
+                              {formatarBRL(total)}
+                            </tspan>
+                            <tspan
+                              x={viewBox.cx}
+                              y={(viewBox.cy ?? 0) + 14}
+                              className="fill-muted-foreground text-xs"
+                            >
+                              Total
+                            </tspan>
+                          </text>
+                        );
+                      }}
+                    />
+                  </Pie>
+                </PieChart>
+              </ChartContainer>
+              <LegendaTipos fatias={fatias} total={total} />
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

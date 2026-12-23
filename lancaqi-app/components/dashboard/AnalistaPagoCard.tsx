@@ -43,7 +43,7 @@ export function AnalistaPagoCard({
 
   return (
     <Card className="shadow-sm gap-1">
-      <CardHeader className="flex flex-row items-center justify-between pb-0">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-0">
         <CardDescription className="flex items-center gap-2 m-0 whitespace-nowrap">
           <Wallet className="size-4 text-emerald-600" />
           Já reembolsado (pago)

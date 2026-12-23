@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PlusCircle, ReceiptText } from "lucide-react";
 
@@ -6,15 +7,18 @@ import { EmptyState } from "@/components/analista/EmptyState";
 import { HistoricoTable } from "@/components/analista/HistoricoTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { getDespesasDoAnalista, getTaxasVigentes } from "@/lib/data/analista";
+import { getDespesasDoAnalista } from "@/lib/data/analista";
 import { getClientes } from "@/lib/data/clientes";
+import { getConfiguracoesTaxas } from "@/lib/data/configuracoes";
+
+export const metadata: Metadata = { title: "Histórico" };
 
 export default async function HistoricoPage() {
-  // Isolamento: apenas as despesas do próprio analista (no alvo, via RLS).
+  // Isolamento: apenas as despesas do próprio analista (também na RLS).
   // Taxas + clientes alimentam o formulário de edição (recálculo é server-side).
   const [despesas, taxas, clientes] = await Promise.all([
     getDespesasDoAnalista(),
-    getTaxasVigentes(),
+    getConfiguracoesTaxas(),
     getClientes(),
   ]);
 
@@ -38,7 +42,7 @@ export default async function HistoricoPage() {
             <EmptyState
               icone={ReceiptText}
               titulo="Nenhuma despesa lançada"
-              descricao="Quando você registrar um deslocamento, ele aparecerá aqui com o status do reembolso."
+              descricao="Quando você registrar uma despesa, ela aparecerá aqui com o status do reembolso."
               acaoLabel="Fazer primeiro lançamento"
               acaoHref="/analista/lancamento"
             />

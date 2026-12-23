@@ -2,7 +2,7 @@
 title: Fila HITL
 type: estado
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, orquestracao, hitl]
 ---
 
@@ -18,29 +18,40 @@ Somente ações impossíveis pela CLI local: portais externos, migration em prod
 - **Portais:** Supabase, Microsoft Entra ID, Google Cloud, GitHub, Vercel, serviço de SMTP
 - **Aberto em:** 2026-12-22
 
-| Bloco | Quando | Situação |
-| --- | --- | --- |
-| A. Preparação (passos 0 a 5) | Agora | [ ] pendente |
-| B. Abertura (passos 6 a 8) | Depois do bloco A. Código e migrations prontos | [ ] pendente |
+| Bloco | Situação |
+| --- | --- |
+| A. Preparação (passos 0 a 5) | [ ] conferir o que já foi feito |
+| B. Migrations (passo 6) | [x] aplicadas em produção |
+| B. Provedores, abertura e checklist (passos 7 e 8) | [ ] conferir |
 
-**O que depende do bloco B:** toda correção de banco. Até as cinco migrations rodarem em produção, as falhas T5, T6, T7 e T9 do
-[[02-seguranca/threat-model|threat model]] seguem abertas lá, mesmo corrigidas no código.
+O repositório não enxerga os painéis: marque cada passo do runbook depois de conferir. Cadastro por e-mail só deve abrir com
+*Confirm email* ligado e SMTP próprio.
 
-**Ordem obrigatória:** cadastros fechados → migrations → `git push` e deploy → provedores → abrir cadastros. Publicar o
-código antes das migrations derruba o login de todos.
+### HITL-003: aplicar a trilha gravada pelo banco
 
-### HITL-002: aplicar a migration multi-tenant em produção
+- **SQL e testes:** [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]]
+- **Portal:** Supabase, SQL Editor. **Aberto em:** 2026-12-23
+- **Por quê:** hoje o pagamento não entra na trilha, e excluir uma despesa apaga a dela
+- **Risco:** o app publicado continua funcionando sem deploy
 
-- **Runbook:** [[03-runbooks/auth-multi-provider|Autenticação multi-provedor]], passo 6. É a quinta e última da sequência
-- **Portal:** Supabase, SQL Editor
-- **Aberto em:** 2026-12-22
-
+- [ ] Aprovar a decisão
 - [ ] Backup do banco
-- [ ] Conferir PostgreSQL 15 ou superior e no máximo uma linha em `configuracoes_taxas`
-- [ ] Executar `20261222130000_multi_tenant.sql` depois das quatro da Fase 2
-- [ ] Conferir vínculos, garantir um `OWNER` ativo e dar o nome real à "Empresa inicial"
-- [ ] Depois do deploy, convidar em `/admin/equipe` quem é da empresa e nunca entrou
+- [ ] Executar o SQL
+- [ ] Pagar uma despesa de teste e conferir a linha `PAGA` em `despesas_aprovacoes`
+
+### HITL-004: ajustes de painel que o código não alcança
+
+- **Runbook:** [[03-runbooks/auth-multi-provider|Autenticação multi-provedor]], passo 4. **Aberto em:** 2026-12-23
+
+- [ ] Supabase → Rate Limits: rever login, verificação e renovação, que são compartilhados por todos (T13)
+- [ ] Supabase: avaliar CAPTCHA e *Secure password change*
+- [ ] Vercel → Domains: redirecionar domínios alternativos para o canônico
+- [ ] Vercel → Functions: conferir o tempo máximo. Aprovar 5000 despesas de uma vez faz cerca de 126 requisições em sequência
+- [ ] GitHub → Branches: exigir a CI verde para merge em `main`
 
 ## Concluídos
 
-Nenhum.
+### HITL-002: aplicar a migration multi-tenant em produção
+
+Aplicada junto com as quatro da Fase 2, conforme informado em 2026-12-23. Vale conferir, se ainda não foi feito: um `OWNER` ativo
+por empresa, o nome real da "Empresa inicial" e os convites de quem nunca entrou.

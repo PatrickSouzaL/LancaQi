@@ -1,5 +1,6 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarClock } from "lucide-react";
+import { CalendarClock, TriangleAlert } from "lucide-react";
 
 import { PageHeading } from "@/components/PageHeading";
 import { AnalistaCell } from "@/components/admin/AnalistaCell";
@@ -15,6 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  COLUNA_LARGA,
   Table,
   TableBody,
   TableCell,
@@ -22,42 +24,59 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getDespesasFechamento } from "@/lib/data/despesas";
+import { somar } from "@/lib/agregacoes";
+import { requireAdmin } from "@/lib/data/auth";
+import { getFechamento } from "@/lib/data/dashboard";
+import { contarAprovadasAntesDe } from "@/lib/data/despesas";
+import { contarLancamentos, formatarBRL, formatarKm } from "@/lib/format";
 import {
-  getResumoFechamento,
-  getResumoFechamentoPorCliente,
-} from "@/lib/data/dashboard";
-import { formatarBRL, formatarKm } from "@/lib/format";
-import { quinzenaAnterior, quinzenaAtual } from "@/lib/periodo";
+  periodoFechamento,
+  quinzenaAnterior,
+  type ModoFechamento,
+} from "@/lib/periodo";
 import { cn } from "@/lib/utils";
 
+export const metadata: Metadata = { title: "Fechamento Quinzenal" };
+
+const HREF_ATRASADAS = "/admin/fechamento?periodo=atrasadas";
+
+const ABAS: { modo: ModoFechamento; rotulo: string; href: string }[] = [
+  { modo: "atual", rotulo: "Quinzena atual", href: "/admin/fechamento" },
+  {
+    modo: "anterior",
+    rotulo: "Quinzena anterior",
+    href: "/admin/fechamento?periodo=anterior",
+  },
+  { modo: "atrasadas", rotulo: "Atrasadas", href: HREF_ATRASADAS },
+];
+
+/**
+ * Fechamento em três recortes: a quinzena vigente, a anterior (aprovadas e já pagas,
+ * para conferência) e as atrasadas, aprovadas de antes da quinzena anterior que ainda
+ * não foram pagas. PENDENTE e NEGADO nunca somam.
+ */
 export default async function FechamentoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string }>;
+  searchParams: Promise<{ periodo?: string | string[] }>;
 }) {
-  const { periodo: paramPeriodo } = await searchParams;
+  const { periodo } = await searchParams;
+  const recorte = periodoFechamento({ periodo });
 
-  // Modo consulta: `?periodo=anterior` troca a página inteira para a quinzena
-  // passada, somando APROVADO + PAGO (o que já passou pelo gate). Continua
-  // permitindo pagar o que foi aprovado depois da virada.
-  const consulta = paramPeriodo === "anterior";
-  const periodo = consulta ? quinzenaAnterior() : quinzenaAtual();
+  const [{ organizacao }, { despesas, porAnalista, porCliente }, atrasadas] =
+    await Promise.all([
+      requireAdmin(),
+      getFechamento(recorte),
+      contarAprovadasAntesDe(quinzenaAnterior().inicio),
+    ]);
 
-  // Sufixo repassado aos endpoints de export para cobrirem a mesma quinzena da
-  // tela (vigente ou anterior).
-  const queryPeriodo = consulta ? "?periodo=anterior" : "";
+  // Os exports recebem o recorte e a empresa exibidos: o arquivo sai igual à tela mesmo
+  // que a quinzena vire ou a empresa ativa mude em outra aba.
+  const params = new URLSearchParams(recorte.query);
+  params.set("empresa", organizacao.id);
+  const queryExport = params.toString();
 
-  // Em ambos os modos a base é a mesma: só despesas APROVADAS. O que muda é a
-  // inclusão das já PAGAS na consulta à quinzena anterior (fechamento fechado).
-  // PENDENTE/NEGADO nunca somam — a virada da quinzena não as adota.
-  const [pendentes, resumo, resumoClientes] = await Promise.all([
-    getDespesasFechamento(periodo, { incluirPagas: consulta }),
-    getResumoFechamento(periodo, { incluirPagas: consulta }),
-    getResumoFechamentoPorCliente(periodo, { incluirPagas: consulta }),
-  ]);
-
-  const totalPeriodo = resumo.reduce((soma, r) => soma + r.totalPendente, 0);
+  const totalPeriodo = somar(porAnalista, (r) => r.totalPendente);
 
   return (
     <>
@@ -65,61 +84,72 @@ export default async function FechamentoPage({
         titulo="Fechamento Quinzenal"
         descricao="Consolide e pague em lote as despesas aprovadas do período."
         acao={
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            {/* Legenda do período — orienta quem realiza o pagamento. */}
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
-              <CalendarClock className="size-3.5" />
-              Quinzena de {periodo.rotulo}
-            </span>
-            {/* Alterna entre a quinzena vigente e a anterior (consulta rápida). */}
-            <div className="inline-flex rounded-lg border border-border p-0.5">
-              <Button
-                asChild
-                size="sm"
-                variant={consulta ? "ghost" : "secondary"}
-                className={cn("h-8", !consulta && "shadow-sm")}
-              >
-                <Link href="/admin/fechamento">Quinzena atual</Link>
-              </Button>
-              <Button
-                asChild
-                size="sm"
-                variant={consulta ? "secondary" : "ghost"}
-                className={cn("h-8", consulta && "shadow-sm")}
-              >
-                <Link href="/admin/fechamento?periodo=anterior">
-                  Quinzena anterior
-                </Link>
-              </Button>
-            </div>
-          </div>
+          <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
+            <CalendarClock className="size-3.5" />
+            {recorte.titulo}
+          </span>
         }
       />
 
+      <nav
+        aria-label="Período do fechamento"
+        className="flex w-full rounded-lg border border-border p-0.5 sm:w-fit"
+      >
+        {ABAS.map((aba) => {
+          const ativa = aba.modo === recorte.modo;
+          return (
+            <Button
+              key={aba.modo}
+              asChild
+              size="sm"
+              variant={ativa ? "secondary" : "ghost"}
+              className={cn(
+                "h-auto min-h-11 flex-1 px-2 text-center whitespace-normal sm:min-h-8 sm:flex-none sm:px-2.5 sm:whitespace-nowrap",
+                ativa && "shadow-sm",
+              )}
+            >
+              <Link href={aba.href} aria-current={ativa ? "page" : undefined}>
+                {aba.rotulo}
+                {aba.modo === "atrasadas" && atrasadas > 0 && ` (${atrasadas})`}
+              </Link>
+            </Button>
+          );
+        })}
+      </nav>
+
+      {recorte.modo !== "atrasadas" && atrasadas > 0 && (
+        <p className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {atrasadas === 1
+              ? "1 despesa aprovada de quinzena mais antiga ainda não foi paga."
+              : `${atrasadas} despesas aprovadas de quinzenas mais antigas ainda não foram pagas.`}{" "}
+            <Link
+              href={HREF_ATRASADAS}
+              className="inline-block py-0.5 font-medium underline underline-offset-4"
+            >
+              Ver atrasadas
+            </Link>
+          </span>
+        </p>
+      )}
+
       <Card className="shadow-sm">
-        <CardHeader>
+        <CardHeader className="max-sm:grid-cols-1!">
           <CardTitle>Resumo por Analista</CardTitle>
           <CardDescription>
-            Quinzena de {periodo.rotulo} • {formatarBRL(totalPeriodo)}{" "}
-            {consulta ? "aprovadas no período" : "aprovadas para pagamento"}
+            {recorte.titulo} • {formatarBRL(totalPeriodo)}{" "}
+            {recorte.incluirPagas ? "aprovados no período" : "a pagar"}
           </CardDescription>
-          {resumo.length > 0 && (
-            <CardAction className="flex gap-2">
-              {/* Downloads server-side (GET autenticado): resumo por analista.
-                  O `?periodo=anterior` acompanha a quinzena consultada na tela. */}
-              <Button variant="outline" asChild>
-                <a
-                  href={`/admin/fechamento/export/analistas${queryPeriodo}`}
-                  download
-                >
+          {porAnalista.length > 0 && (
+            <CardAction className="flex flex-wrap gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:justify-self-start">
+              <Button variant="outline" asChild className="h-11 sm:h-8">
+                <a href={`/admin/fechamento/export/analistas?${queryExport}`}>
                   Exportar Excel
                 </a>
               </Button>
-              <Button variant="outline" asChild>
-                <a
-                  href={`/admin/fechamento/export/analistas/pdf${queryPeriodo}`}
-                  download="resumo-analistas.pdf"
-                >
+              <Button variant="outline" asChild className="h-11 sm:h-8">
+                <a href={`/admin/fechamento/export/analistas/pdf?${queryExport}`}>
                   Exportar PDF
                 </a>
               </Button>
@@ -127,7 +157,7 @@ export default async function FechamentoPage({
           )}
         </CardHeader>
         <CardContent>
-          {resumo.length === 0 ? (
+          {porAnalista.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
               Nenhuma despesa aprovada no período.
             </p>
@@ -136,21 +166,26 @@ export default async function FechamentoPage({
               <TableHeader>
                 <TableRow>
                   <TableHead>Analista</TableHead>
-                  <TableHead className="text-right">Lançamentos</TableHead>
-                  <TableHead className="text-right">KM</TableHead>
+                  <TableHead className={cn("text-right", COLUNA_LARGA)}>
+                    Lançamentos
+                  </TableHead>
+                  <TableHead className={cn("text-right", COLUNA_LARGA)}>KM</TableHead>
                   <TableHead className="text-right">Total (R$)</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {resumo.map((r) => (
+                {porAnalista.map((r) => (
                   <TableRow key={r.usuario_id}>
                     <TableCell>
-                      <AnalistaCell nome={r.usuario_nome} />
+                      <AnalistaCell nome={r.usuario_nome}>
+                        {contarLancamentos(r.quantidadeLancamentos)}
+                        {r.totalKm > 0 && ` · ${formatarKm(r.totalKm)}`}
+                      </AnalistaCell>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
                       {r.quantidadeLancamentos}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
                       {formatarKm(r.totalKm)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums font-medium">
@@ -165,15 +200,18 @@ export default async function FechamentoPage({
       </Card>
 
       <ResumoClientesCard
-        resumoClientes={resumoClientes}
-        periodoRotulo={periodo.rotulo}
-        queryPeriodo={queryPeriodo}
+        resumoClientes={porCliente}
+        titulo={recorte.titulo}
+        queryExport={queryExport}
       />
 
+      {/* A troca de aba só muda a query, e o Next preserva o estado do cliente nesse
+          caso. A key zera a seleção de pagamento. */}
       <FechamentoClient
-        pendentes={pendentes}
-        consulta={consulta}
-        queryPeriodo={queryPeriodo}
+        key={queryExport}
+        despesas={despesas}
+        modo={recorte.modo}
+        queryExport={queryExport}
       />
     </>
   );

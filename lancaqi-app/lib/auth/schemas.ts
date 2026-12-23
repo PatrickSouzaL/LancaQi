@@ -1,13 +1,8 @@
 import { z } from "zod";
 
-/**
- * Validação dos formulários de autenticação. A política de senha espelha a do
- * painel do Supabase (ver docs/03-runbooks/auth-multi-provider.md): mudou aqui,
- * mude lá.
- */
-export const SENHA_MINIMO = 12;
-/** Limite do bcrypt, usado pelo Supabase Auth, em bytes. */
-const SENHA_MAXIMO_BYTES = 72;
+import { erroDaSenha } from "@/lib/auth/senha";
+
+/** Validação dos formulários de autenticação. A política de senha está em `senha.ts`. */
 
 export const EmailSchema = z
   .string()
@@ -16,17 +11,10 @@ export const EmailSchema = z
   .max(254, "E-mail muito longo.")
   .pipe(z.email("Informe um e-mail válido."));
 
-const senhaNova = z
-  .string()
-  .min(SENHA_MINIMO, `Use pelo menos ${SENHA_MINIMO} caracteres.`)
-  .refine((s) => new TextEncoder().encode(s).length <= SENHA_MAXIMO_BYTES, {
-    message: "Senha muito longa.",
-  })
-  .regex(/[a-z]/, "Inclua uma letra minúscula.")
-  .regex(/[A-Z]/, "Inclua uma letra maiúscula.")
-  .regex(/[0-9]/, "Inclua um número.")
-  // Mesma lista de símbolos aceita pelo Supabase Auth.
-  .regex(/[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/, "Inclua um símbolo, como ! ou #.");
+const senhaNova = z.string().superRefine((senha, ctx) => {
+  const erro = erroDaSenha(senha);
+  if (erro) ctx.addIssue({ code: "custom", message: erro });
+});
 
 const confere = (d: { senha: string; confirmacao: string }) =>
   d.senha === d.confirmacao;

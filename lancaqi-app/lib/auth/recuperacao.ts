@@ -3,8 +3,9 @@ import "server-only";
 import { cookies } from "next/headers";
 
 /**
- * Marca de que a sessão nasceu de um link de recuperação. Sem ela, qualquer
- * sessão aberta (ex.: computador destravado) poderia trocar a senha pela tela.
+ * Marca de que a sessão nasceu de um link de recuperação. Evita que `/redefinir-senha`
+ * abra em uma sessão comum, mas não é barreira de segurança: o valor não é assinado, e
+ * quem controla o navegador (ou chama a API do Supabase com a sessão aberta) a contorna.
  * Amarrada ao id do usuário para não valer em outra conta.
  */
 const COOKIE = "lq_recuperacao";

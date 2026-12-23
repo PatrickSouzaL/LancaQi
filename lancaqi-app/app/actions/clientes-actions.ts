@@ -19,11 +19,11 @@ export type ClienteState =
 export type ExcluirClienteState = { ok: true } | { ok: false; error: string };
 
 /**
- * Validação da entrada (contrato Migracao_002). Só `nome` é obrigatório; os
+ * Validação da entrada. Só `nome` é obrigatório; os
  * demais são opcionais e, quando vazios, persistem como NULL.
  */
 const ClienteSchema = z.object({
-  nome: z.string().trim().min(1, "Informe o nome.").max(255),
+  nome: z.string("Informe o nome.").trim().min(1, "Informe o nome.").max(255, "Nome muito longo."),
   endereco: z.string().trim().max(500, "Endereço muito longo.").optional(),
   cnpj: z.string().trim().max(20, "CNPJ muito longo.").optional(),
   telefone: z.string().trim().max(30, "Telefone muito longo.").optional(),
@@ -73,7 +73,7 @@ function payloadDe(dados: z.infer<typeof ClienteSchema>) {
 // ---------------------------------------------------------------------------
 
 export async function criarCliente(formData: FormData): Promise<ClienteState> {
-  const ctx = await exigirAdmin();
+  const ctx = await exigirAdmin(formData.get("empresa"));
   if (!ctx.ok) return ctx;
 
   const parsed = parseCliente(formData);
@@ -103,7 +103,7 @@ export async function criarCliente(formData: FormData): Promise<ClienteState> {
 // ---------------------------------------------------------------------------
 
 export async function editarCliente(formData: FormData): Promise<ClienteState> {
-  const ctx = await exigirAdmin();
+  const ctx = await exigirAdmin(formData.get("empresa"));
   if (!ctx.ok) return ctx;
 
   const id = z.string().uuid().safeParse(formData.get("id"));
@@ -133,6 +133,7 @@ export async function editarCliente(formData: FormData): Promise<ClienteState> {
   }
 
   if (!data || data.length === 0) {
+    revalidatePath("/admin/clientes");
     return { ok: false, error: "Cliente não encontrado." };
   }
 
@@ -146,8 +147,9 @@ export async function editarCliente(formData: FormData): Promise<ClienteState> {
 
 export async function excluirCliente(
   id: string,
+  empresa: string,
 ): Promise<ExcluirClienteState> {
-  const ctx = await exigirAdmin();
+  const ctx = await exigirAdmin(empresa);
   if (!ctx.ok) return ctx;
 
   const parsedId = z.string().uuid().safeParse(id);
@@ -168,6 +170,7 @@ export async function excluirCliente(
   }
 
   if (!data || data.length === 0) {
+    revalidatePath("/admin/clientes");
     return { ok: false, error: "Cliente não encontrado." };
   }
 

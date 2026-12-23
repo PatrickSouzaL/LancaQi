@@ -1,14 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Compass } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
-/**
- * Página 404 customizada (UI_UX_Guidelines). Renderizada dentro do root layout.
- */
+export const metadata: Metadata = { title: "Página não encontrada" };
+
+/** Página 404, renderizada dentro do layout raiz. */
 export default function NotFound() {
   return (
-    <div className="flex min-h-full flex-1 flex-col items-center justify-center gap-6 px-6 py-24 text-center">
+    <main className="flex min-h-full flex-1 flex-col items-center justify-center gap-6 px-6 py-24 text-center">
       <div className="flex size-16 items-center justify-center rounded-full bg-muted">
         <Compass className="size-8 text-muted-foreground" aria-hidden />
       </div>
@@ -24,6 +25,6 @@ export default function NotFound() {
       <Button asChild className="h-11">
         <Link href="/">Voltar ao início</Link>
       </Button>
-    </div>
+    </main>
   );
 }

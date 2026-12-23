@@ -2,7 +2,7 @@
 title: "Runbook: ambiente local e deploy"
 type: runbook
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, runbook, setup, vercel, supabase]
 ---
 
@@ -10,7 +10,7 @@ tags: [lancaqi, runbook, setup, vercel, supabase]
 
 ## Requisitos
 
-- Node.js 20.9 ou superior
+- Node.js 20.9 ou superior para o app; **22.18 ou superior para `npm test`**, que executa TypeScript direto. A CI usa o 24
 - npm (o projeto usa `package-lock.json`)
 - Um projeto Supabase
 
@@ -52,22 +52,30 @@ Exige PostgreSQL 15 ou superior. Nenhum passo manual de SQL é necessário depoi
 ```bash
 npm run lint
 npx tsc --noEmit
+npm test             # unidade: segundos, sem rede nem banco
 npm run build
+npm run test:http    # sobe o build e confere rotas, cabeçalhos e nonce
 ```
 
-`lint` e `tsc` podem rodar em paralelo; o `build` vem depois, porque também escreve em `.next/types`.
+`lint`, `tsc` e `test` podem rodar em paralelo; o `build` vem depois, porque também escreve em `.next/types`, e o `test:http`
+depende dele. O `build` precisa das variáveis `NEXT_PUBLIC_SUPABASE_*`; valores fictícios servem.
 
-### Testes de banco: RLS, integridade e isolamento entre empresas
+### Testes de banco: RLS, integridade, isolamento e cálculo
 
 Rodam em um PostgreSQL em memória, sem tocar em banco remoto. O PGlite não é dependência do projeto: instale em uma pasta
 temporária fora do repositório.
 
 ```bash
 npm install --prefix <PASTA_TEMP> @electric-sql/pglite
-PGLITE=<PASTA_TEMP>/node_modules/@electric-sql/pglite/dist/index.js node --test supabase/tests/
+PGLITE=<PASTA_TEMP>/node_modules/@electric-sql/pglite/dist/index.js npm run test:db
 ```
 
-Obrigatórios em toda mudança de policy, trigger ou migration.
+Obrigatórios em toda mudança de policy, trigger, migration ou `lib/calculo.ts`.
+
+### CI
+
+`.github/workflows/ci.yml` repete tudo isso em cada push e pull request, e roda `npm audit` e `.github/scripts/higiene.sh`. O script
+também funciona local, a partir da raiz: `bash .github/scripts/higiene.sh origin/main`.
 
 ## Deploy na Vercel
 
@@ -75,6 +83,9 @@ Obrigatórios em toda mudança de policy, trigger ou migration.
 - **Variáveis:** as da tabela, em Production
 - `NEXT_PUBLIC_*` é embutida no build. Alterou, faça novo deploy.
 - Migration em produção é passo humano: backup, aplicação e conferência antes do deploy que depende dela.
+- Use um único domínio. Se houver outro apontando para o app, redirecione-o para o canônico: o login por OAuth iniciado em um
+  domínio e concluído em outro falha.
+- O app envia HSTS de dois anos: depois do primeiro acesso, o navegador só abre o domínio por HTTPS.
 
 ## Problemas comuns
 
@@ -85,6 +96,9 @@ Obrigatórios em toda mudança de policy, trigger ou migration.
 | Conta existente cai em `/onboarding` | Sem empresa, ou vínculo desativado | Gestor convida ou reativa em `/admin/equipe` |
 | Link de convite aponta para o host errado | `NEXT_PUBLIC_SITE_URL` incorreta | Corrigir e fazer novo deploy |
 | Volta deslogado após o provedor | Callback em host diferente | Ajustar `NEXT_PUBLIC_SITE_URL` e as Redirect URLs |
-| `/login?error=auth_callback` | Falha na troca do `code` | Ver o log do servidor |
+| `/login?error=auth_callback` | Falha na troca do `code`, ou login iniciado em outro domínio | Ver o log do servidor e abrir pelo domínio canônico |
+| "A empresa ativa mudou em outra aba" | Troca de empresa com outra tela aberta | Recarregar; nada foi gravado |
+| Script bloqueado pela CSP no console | Script de terceiro sem nonce | Ajustar `lib/csp.ts`; não afrouxe `script-src` |
+| `tsc` acusa rota removida em `.next/types` | Tipos de um build antigo | `npx next typegen` ou novo `build` |
 | `npx tsc` falha com `MODULE_NOT_FOUND` | `node_modules` misturando pnpm e npm | `npm ci`, ou `node node_modules/typescript/bin/tsc --noEmit` |
 | Erro de peer dependency na instalação | `.npmrc` ignorado | Instalar de dentro de `lancaqi-app/` |

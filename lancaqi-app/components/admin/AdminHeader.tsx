@@ -20,8 +20,11 @@ export function AdminHeader() {
 
   return (
     <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-card px-4 shadow-sm">
-      <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="mr-2 h-4" />
+      <SidebarTrigger className="-ml-3 size-11 md:-ml-1 md:size-7" />
+      <Separator
+        orientation="vertical"
+        className="mr-2 h-4 data-vertical:self-center"
+      />
       <Breadcrumb>
         <BreadcrumbList>
           <BreadcrumbItem className="hidden md:block text-muted-foreground">

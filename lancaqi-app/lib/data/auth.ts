@@ -28,6 +28,11 @@ export const getSessao = cache(async (): Promise<Sessao> => {
     data: { user },
     error,
   } = await supabase.auth.getUser();
+  // Serviço fora do ar não é visitante: mandar ao login só esconderia a falha.
+  if (error?.name === "AuthRetryableFetchError") {
+    console.error("getSessao: Supabase Auth indisponível.", error.status);
+    throw new Error("Falha ao carregar a sessão.");
+  }
   if (error || !user) return { estado: "anonimo" };
 
   const acesso = await lerAcesso(supabase, user.id);

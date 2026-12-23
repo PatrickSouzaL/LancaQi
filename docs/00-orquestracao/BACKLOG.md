@@ -2,57 +2,58 @@
 title: Backlog
 type: estado
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, orquestracao, backlog]
 ---
 
 # Backlog
 
-## Fase 2: autenticação multi-provedor (concluída no código)
+Impacto: **A** muda dinheiro, segurança ou adoção; **M** melhora o uso; **B** acabamento.
+Tipo: **local** cabe em uma sessão sem portal; **migration** exige banco em produção (HITL).
 
-Decisão: [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]]. Falta o bloco B do HITL-001 para valer em produção.
+## Fases concluídas
 
-## Fase 2.5: multi-tenant (concluída no código)
+| Fase | Decisão |
+| --- | --- |
+| 2. Autenticação multi-provedor | [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]] |
+| 2.5. Multi-tenant | [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]] |
+| 3. Landing page, endurecimento, testes e CI | [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002]] |
 
-Decisão: [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]]. Falta a migration em produção (HITL-002).
+## Banco e auditoria
 
-## Fase 3: landing page
+| Item | Impacto | Tipo |
+| --- | --- | --- |
+| Trilha gravada pelo banco, com pagamento e cópia do que foi excluído. **SQL pronto e testado:** [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]] | A | migration |
+| Validar a data da despesa no trigger: não futura, 3 dias na criação, 1 ano na edição. Os testes de banco usam datas fixas e precisam mudar junto | M | migration |
+| `atualizado_em` em despesas e clientes, para recusar edição sobre versão antiga | M | migration |
+| Limite de tamanho nos textos também no banco (`CHECK`) | B | migration |
+| Remover `usuarios.is_admin`, obsoleta | B | migration |
+| Marcar lote grande como pago em uma função do banco, numa transação só | M | migration |
 
-Decisão: [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002]].
+## Produto
 
-- [ ] Nova `app/page.tsx`, com `getSessao()`
-- [ ] Seções, `Reveal` e CTAs conforme a sessão
-- [ ] Metadata pública e imagem de compartilhamento
+| Item | Impacto | Tipo |
+| --- | --- | --- |
+| Anexar comprovante à despesa (Supabase Storage, com policy por empresa) | A | migration |
+| Avisar o analista por e-mail quando a despesa for decidida ou paga | A | migration e SMTP |
+| Renomear a empresa pela interface | M | migration |
+| Transferir propriedade e sair de uma empresa | M | migration |
+| Enviar o convite por e-mail | M | SMTP |
+| Tela com pagamentos e exclusões, depois do ADR-004 | M | local |
+| Cor própria para mais tipos quando houver poucos no período do gráfico | B | local |
 
-## Débitos técnicos
+## Segurança
 
-**Empresas**
+| Item | Impacto | Tipo |
+| --- | --- | --- |
+| CAPTCHA em login, cadastro e recuperação | A | local, com chave de portal |
+| Segundo fator para proprietário e administrador | M | local, com ativação no painel |
 
-- [ ] Renomear empresa pela interface
-- [ ] Transferir propriedade e sair de uma empresa
-- [ ] Enviar o convite por e-mail, quando houver SMTP
-- [ ] Remover `usuarios.is_admin` em migration própria, depois do deploy estável
+## Qualidade
 
-**Segurança**
-
-- [ ] CSP com `script-src` e nonce
-- [ ] Página de confirmação com botão, se scanners de e-mail consumirem os links
-
-**Auditoria**
-
-- [ ] Registrar pagamento em lote em `despesas_aprovacoes`
-- [ ] Preservar a trilha quando um admin exclui despesa
-
-**Qualidade**
-
-- [ ] Testes unitários de `periodo`, `calculo` e `despesas-tipos`
-- [ ] Versionar testes de ponta a ponta de autenticação, convite e isolamento
-- [ ] Rever `useRetomarTransicao` a cada atualização do Next
-- [ ] CI com lint, typecheck, build, testes de RLS e varredura de segredos
-- [ ] `supabase/config.toml` e seed para ambiente local
-
-**Limpeza**
-
-- [ ] `lancaqi-app/README.md`: cópia do README antigo; reduzir a um ponteiro para a raiz
-- [ ] Decidir sobre `pnpm-lock.yaml` e `pnpm-workspace.yaml`, não versionados
-- [ ] Migrar para `react-day-picker` 9 e remover `legacy-peer-deps`
+| Item | Impacto | Tipo |
+| --- | --- | --- |
+| Testes de navegador versionados (autenticação, convite, aprovação, fechamento). O roteiro atual usa PostgreSQL e PostgREST locais e um Auth simulado, fora do repositório | A | local |
+| `supabase/config.toml` e seed para ambiente local | M | local |
+| Somar os indicadores do dashboard em SQL, se uma quinzena passar de alguns milhares de despesas | B | migration |
+| Migrar para `react-day-picker` 9 e remover `legacy-peer-deps` | B | local |

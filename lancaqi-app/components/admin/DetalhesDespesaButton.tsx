@@ -5,7 +5,7 @@ import { Eye } from "lucide-react";
 import { StatusBadge, TipoBadge } from "@/components/admin/StatusBadges";
 import {
   AlertDialog,
-  AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -14,19 +14,28 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { formatarBRL, formatarData, formatarKm } from "@/lib/format";
+import {
+  formatarBRL,
+  formatarData,
+  formatarDiaDe,
+  formatarKm,
+} from "@/lib/format";
 import type { Despesa } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 /** Uma linha rótulo/valor do painel de detalhes. */
 function Linha({
   rotulo,
+  larga = false,
   children,
 }: {
   rotulo: string;
+  /** Ocupa as duas colunas. */
+  larga?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className={cn("flex flex-col gap-0.5", larga && "col-span-2")}>
       <dt className="text-xs font-medium text-muted-foreground">{rotulo}</dt>
       <dd className="text-sm text-foreground">{children}</dd>
     </div>
@@ -35,9 +44,10 @@ function Linha({
 
 /**
  * Botão que abre os detalhes completos de uma despesa (leitura), com destaque
- * para o campo `descrição` — que não cabe nas colunas da tabela. Reutilizado na
+ * para o campo `descrição`, que não cabe nas colunas da tabela. Reutilizado na
  * Auditoria e na aba Aprovações. Todo texto é renderizado como conteúdo puro
- * (escape do React, sem HTML → sem XSS).
+ * (escape do React, sem HTML → sem XSS). "Fechar" é um `Cancel` porque é nele que o
+ * AlertDialog põe o foco ao abrir.
  */
 export function DetalhesDespesaButton({ despesa }: { despesa: Despesa }) {
   const temTrajeto = despesa.origem !== "—" || despesa.destino !== "—";
@@ -48,7 +58,7 @@ export function DetalhesDespesaButton({ despesa }: { despesa: Despesa }) {
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:text-foreground"
+          className="size-11 text-muted-foreground hover:text-foreground sm:size-8"
           aria-label={`Ver detalhes da despesa de ${despesa.usuario_nome}`}
         >
           <Eye className="size-4" />
@@ -58,15 +68,18 @@ export function DetalhesDespesaButton({ despesa }: { despesa: Despesa }) {
         <AlertDialogHeader>
           <AlertDialogTitle>Detalhes da despesa</AlertDialogTitle>
           <AlertDialogDescription>
-            Lançamento de {despesa.usuario_nome} em {formatarData(despesa.data)}.
+            Despesa de {despesa.usuario_nome} em {formatarData(despesa.data)}.
           </AlertDialogDescription>
         </AlertDialogHeader>
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
           <Linha rotulo="Analista">{despesa.usuario_nome}</Linha>
           <Linha rotulo="Data">
+            <span className="tabular-nums">{formatarData(despesa.data)}</span>
+          </Linha>
+          <Linha rotulo="Registrado em">
             <span className="tabular-nums">
-              {formatarData(despesa.data)} • {despesa.hora}
+              {formatarDiaDe(despesa.criado_em)} • {despesa.hora}
             </span>
           </Linha>
           <Linha rotulo="Tipo">
@@ -103,31 +116,27 @@ export function DetalhesDespesaButton({ despesa }: { despesa: Despesa }) {
             </Linha>
           )}
 
-          <div className="col-span-2">
-            <Linha rotulo="Descrição">
-              {despesa.descricao ? (
-                <span className="whitespace-pre-wrap">{despesa.descricao}</span>
-              ) : (
-                <span className="text-muted-foreground">
-                  Sem descrição informada.
-                </span>
-              )}
-            </Linha>
-          </div>
+          <Linha rotulo="Descrição" larga>
+            {despesa.descricao ? (
+              <span className="whitespace-pre-wrap">{despesa.descricao}</span>
+            ) : (
+              <span className="text-muted-foreground">
+                Sem descrição informada.
+              </span>
+            )}
+          </Linha>
 
           {despesa.status === "NEGADO" && (
-            <div className="col-span-2">
-              <Linha rotulo="Motivo da negação">
-                <span className="whitespace-pre-wrap">
-                  {despesa.motivo_negacao ?? "Nenhum motivo informado."}
-                </span>
-              </Linha>
-            </div>
+            <Linha rotulo="Motivo da negação" larga>
+              <span className="whitespace-pre-wrap">
+                {despesa.motivo_negacao ?? "Nenhum motivo informado."}
+              </span>
+            </Linha>
           )}
         </dl>
 
         <AlertDialogFooter>
-          <AlertDialogAction>Fechar</AlertDialogAction>
+          <AlertDialogCancel className="h-11 sm:h-8">Fechar</AlertDialogCancel>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

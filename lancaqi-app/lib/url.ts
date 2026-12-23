@@ -32,3 +32,16 @@ export function resolverBaseURL(request: Request): string {
   const proto = request.headers.get("x-forwarded-proto") ?? "https";
   return host ? `${proto}://${host}` : new URL(request.url).origin;
 }
+
+/**
+ * Base das URLs de metadados, robots e sitemap. Só aqui o domínio de produção da Vercel
+ * serve de reserva: ele não participa de login nem de cookie. Um valor malformado não
+ * pode derrubar o build.
+ */
+export function getURLPublica(): URL {
+  const reserva = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  for (const candidata of [getCanonicalBaseURL(), reserva && `https://${reserva}`]) {
+    if (candidata && URL.canParse(candidata)) return new URL(candidata);
+  }
+  return new URL("http://localhost:3000");
+}

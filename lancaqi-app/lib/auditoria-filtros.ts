@@ -20,7 +20,22 @@ const AuditoriaParamsSchema = z.object({
   ate: isoDate.optional().catch(undefined),
 });
 
-export function lerFiltrosAuditoria(params: Record<string, unknown>) {
-  const { q, cliente, tipo, de, ate } = AuditoriaParamsSchema.parse(params);
+/**
+ * Aceita os `searchParams` da página ou os da rota de export. Chave repetida é descartada
+ * nos dois casos: na página ela chega como lista, e na rota só o primeiro ou o último
+ * valor sobraria.
+ */
+export function lerFiltrosAuditoria(
+  params: URLSearchParams | Record<string, string | string[] | undefined>,
+) {
+  const { q, cliente, tipo, de, ate } = AuditoriaParamsSchema.parse(
+    params instanceof URLSearchParams ? semRepetidos(params) : params,
+  );
   return { termo: q, clienteId: cliente, tipo, dataInicio: de, dataFim: ate };
+}
+
+function semRepetidos(params: URLSearchParams): Record<string, string> {
+  return Object.fromEntries(
+    [...params].filter(([chave]) => params.getAll(chave).length === 1),
+  );
 }

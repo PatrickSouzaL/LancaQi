@@ -1,0 +1,2 @@
+# Scripts rodam no Linux da CI e no Git Bash: CRLF quebra o bash.
+*.sh text eol=lf

@@ -1,9 +1,8 @@
 /**
  * Badges de `tipo` e `status`.
  *
- * Cores harmonizadas com os gráficos (Escritório=slate, Carro=blue, Moto=sky)
- * e status no padrão do guideline (Pendente=amber, Aprovado=sky, Negado=rose,
- * Pago=emerald). Tons 100/700 garantem contraste AA. Server Components puros.
+ * O texto sobre o fundo tem no mínimo 4,5:1 em todas as cores; o tom 700 do amber e do
+ * yellow fica no limite, por isso o 800. Server Components puros.
  */
 import { Badge } from "@/components/ui/badge";
 import { labelStatus, labelTipo } from "@/lib/format";
@@ -35,7 +34,7 @@ const ESTILO_STATUS: Record<StatusDespesa, string> = {
 
 export function TipoBadge({ tipo }: { tipo: TipoDespesa }) {
   return (
-    <Badge variant="ghost" className={ESTILO_TIPO[tipo]}>
+    <Badge variant="secondary" className={ESTILO_TIPO[tipo]}>
       {labelTipo(tipo)}
     </Badge>
   );
@@ -43,7 +42,7 @@ export function TipoBadge({ tipo }: { tipo: TipoDespesa }) {
 
 export function StatusBadge({ status }: { status: StatusDespesa }) {
   return (
-    <Badge variant="ghost" className={ESTILO_STATUS[status]}>
+    <Badge variant="secondary" className={ESTILO_STATUS[status]}>
       {labelStatus(status)}
     </Badge>
   );

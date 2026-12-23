@@ -9,7 +9,8 @@ import PDFDocument from "pdfkit";
  * divergirem — cada route só monta os dados; o desenho da tabela mora aqui.
  *
  * Usa a fonte padrão Helvetica (WinAnsi), que cobre os acentos do português e o
- * símbolo "R$". pdfkit fica em `serverExternalPackages` (ver next.config.ts).
+ * símbolo "R$". Todo texto passa por `textoWinAnsi` antes de ser medido ou desenhado.
+ * pdfkit fica em `serverExternalPackages` (ver next.config.ts).
  */
 
 export const MIME_PDF = "application/pdf";
@@ -32,8 +33,11 @@ export interface SecaoPdf {
 
 export interface RelatorioPdf {
   titulo: string;
-  periodoRotulo: string;
-  /** Nota de contexto (ex.: status incluídos). */
+  /** Empresa a que os dados pertencem. */
+  empresa: string;
+  /** Recorte por extenso, ex.: "Quinzena de 1–15 dez 2026". */
+  periodo: string;
+  /** Nota de contexto (ex.: status incluídos, valores omitidos). */
   observacao?: string;
   resumo: SecaoPdf;
   secoes: SecaoPdf[];
@@ -44,6 +48,31 @@ const PAD_X = 4;
 const PAD_Y = 5;
 const FONTE = "Helvetica";
 const FONTE_BOLD = "Helvetica-Bold";
+
+/** Fora do Latin-1, só estes caracteres existem na codificação WinAnsi. */
+const FORA_DO_WINANSI =
+  /[^\x20-\x7E\u00A0-\u00FFŒœŠšŸŽžƒˆ˜–—‘’‚“”„†‡•…‰‹›€™]/gu;
+
+/**
+ * Reduz o texto ao que a fonte sabe escrever. O pdfkit não valida: um caractere de fora
+ * desalinha os bytes e embaralha todo o resto da célula.
+ */
+export function textoWinAnsi(texto: string): string {
+  return texto
+    .normalize("NFC")
+    .replace(/[→⇒➔➜]/g, "->")
+    .replace(/[←⇐]/g, "<-")
+    .replace(/[\u2010\u2011\u2212]/g, "-")
+    // O espaço rígido (U+00A0) fica: ele mantém "R$" junto do valor.
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]|(?!\u00A0)\p{Zs}/gu, " ")
+    // Acento solto e marca invisível (ex.: junção de emoji) não valem um "?" cada.
+    .replace(/[\p{M}\p{Cf}]/gu, "")
+    // Letra acentuada de outro alfabeto latino vira a letra base: "ř" → "r".
+    .replace(FORA_DO_WINANSI, (c) => {
+      const [base] = c.normalize("NFD");
+      return base >= " " && base <= "~" ? base : "?";
+    });
+}
 
 /**
  * Coleta o stream do pdfkit num Buffer único. NÃO finaliza o documento — quem
@@ -73,13 +102,16 @@ export async function gerarPdfFechamento(rel: RelatorioPdf): Promise<Buffer> {
 
   // Cabeçalho do documento.
   doc.font(FONTE_BOLD).fontSize(16).fillColor("#111111");
-  doc.text(rel.titulo, esquerda, y);
+  doc.text(textoWinAnsi(rel.titulo), esquerda, y);
   y = doc.y + 4;
+  doc.fontSize(11);
+  doc.text(textoWinAnsi(rel.empresa), esquerda, y);
+  y = doc.y + 2;
   doc.font(FONTE).fontSize(10).fillColor("#555555");
-  doc.text(`Quinzena de ${rel.periodoRotulo}`, esquerda, y);
+  doc.text(textoWinAnsi(rel.periodo), esquerda, y);
   y = doc.y;
   if (rel.observacao) {
-    doc.text(rel.observacao, esquerda, y);
+    doc.text(textoWinAnsi(rel.observacao), esquerda, y);
     y = doc.y;
   }
   y += 12;
@@ -99,7 +131,7 @@ export async function gerarPdfFechamento(rel: RelatorioPdf): Promise<Buffer> {
   ): number {
     doc.font(negrito ? FONTE_BOLD : FONTE).fontSize(9);
     const alturas = celulas.map((texto, i) =>
-      doc.heightOfString(texto || " ", {
+      doc.heightOfString(textoWinAnsi(texto) || " ", {
         width: larguras[i] - 2 * PAD_X,
         align: colunas[i]?.alinhar ?? "left",
       }),
@@ -129,7 +161,7 @@ export async function gerarPdfFechamento(rel: RelatorioPdf): Promise<Buffer> {
 
     let x = esquerda;
     celulas.forEach((texto, i) => {
-      doc.text(texto || "", x + PAD_X, y + PAD_Y, {
+      doc.text(textoWinAnsi(texto), x + PAD_X, y + PAD_Y, {
         width: larguras[i] - 2 * PAD_X,
         align: colunas[i]?.alinhar ?? "left",
         lineBreak: true,
@@ -161,7 +193,7 @@ export async function gerarPdfFechamento(rel: RelatorioPdf): Promise<Buffer> {
     if (secao.titulo) {
       y += 8;
       doc.font(FONTE_BOLD).fontSize(12).fillColor("#111111");
-      doc.text(secao.titulo, esquerda, y);
+      doc.text(textoWinAnsi(secao.titulo), esquerda, y);
       y = doc.y + 4;
     }
 

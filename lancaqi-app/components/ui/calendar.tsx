@@ -21,6 +21,10 @@ function Calendar({
     <DayPicker
       showOutsideDays={showOutsideDays}
       locale={locale}
+      labels={{
+        labelPrevious: () => "Mês anterior",
+        labelNext: () => "Próximo mês",
+      }}
       className={cn("p-3 bg-popover rounded-lg border border-border", className)}
       classNames={{
         months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",

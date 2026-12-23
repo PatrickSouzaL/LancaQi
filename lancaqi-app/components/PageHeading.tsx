@@ -1,7 +1,5 @@
 /**
- * Cabeçalho de página padronizado (Server Component).
- * Reforça a hierarquia tipográfica: título forte + texto de apoio em
- * `text-muted-foreground`, conforme UI_UX_Guidelines.md §1.3.
+ * Cabeçalho de página padronizado: o `h1` da tela, texto de apoio e ação principal.
  */
 export function PageHeading({
   titulo,

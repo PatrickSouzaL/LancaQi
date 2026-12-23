@@ -2,7 +2,7 @@
 title: Visão geral da arquitetura
 type: arquitetura
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, arquitetura, nextjs, supabase]
 ---
 
@@ -15,18 +15,19 @@ valor financeiro são resolvidos no servidor, e a RLS decide por último.
 
 | Camada | Tecnologia |
 | --- | --- |
-| Framework | Next.js 16.2.9 (App Router, Turbopack), React 19.2.4 |
+| Framework | Next.js 16.5.3 (App Router, Turbopack), React 19.2.4 |
 | Linguagem | TypeScript `strict` |
-| UI | Tailwind CSS v4, shadcn/ui (`radix-nova`), Radix UI, Lucide, Recharts, Sonner |
+| UI | Tailwind CSS v4, shadcn/ui (`radix-nova`), Radix UI, Lucide, Recharts, Sonner, Motion (só na landing) |
 | Validação | Zod v4 |
 | Dados e auth | Supabase PostgreSQL + Auth + RLS, `@supabase/ssr` |
 | Exports | `exceljs` (XLSX), `pdfkit` (PDF), CSV em `lib/csv.ts` |
+| Testes | `node:test`, sem framework; PGlite para o banco; GitHub Actions |
 
 ## Camadas
 
 ```mermaid
 flowchart TD
-  B["Navegador"] --> P["proxy.ts<br/>renova sessão e protege prefixos"]
+  B["Navegador"] --> P["proxy.ts<br/>sessão, prefixos protegidos e CSP com nonce"]
   P --> L["Layouts server-side<br/>requireAdmin / getUsuarioPerfil"]
   L --> S["Server Components"]
   B --> A["Server Actions<br/>Zod + autorização"]
@@ -40,11 +41,13 @@ flowchart TD
 ## Autenticação
 
 1. `/login` oferece Microsoft (sob flag), Google, GitHub e e-mail com senha. `/cadastro` cria conta.
-2. OAuth volta em `/auth/callback` (PKCE); links de e-mail, em `/auth/confirm` (`verifyOtp`).
+2. OAuth volta em `/auth/callback` (PKCE). Links de e-mail abrem a página `/auth/confirm`, e só o botão dela verifica o token.
 3. O trigger `handle_new_user()` cria só o perfil, sem empresa.
 4. `destinoPosLogin()` decide a rota: convite pendente, `/convite/<token>`; sem empresa, `/onboarding`; com empresa, a área do
    papel ou um `next` aprovado por `destinoSeguro()`.
-5. `/` encaminha `?code=` para o callback; sem `code`, redireciona conforme sessão e papel.
+5. `/` é a landing page. Antes de tudo, encaminha `?code=` e `?error=` do OAuth para o callback.
+
+Decisão da landing: [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002]].
 
 A base do redirect é `NEXT_PUBLIC_SITE_URL`. Sem ela, usa o host real da requisição. A URL específica
 do deploy é evitada porque o cookie ficaria em outro host.
@@ -56,6 +59,9 @@ Decisão: [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]].
 O papel é do vínculo entre conta e empresa. A empresa ativa vem de `membros_organizacao`, lida a cada requisição em
 `lib/auth/perfil.ts`; o navegador nunca a define. Toda leitura e escrita filtra por ela, e a RLS confere de novo.
 
+A empresa ativa vale para todas as abas. Por isso cada tela envia, só para conferência, a empresa em que foi montada: se ela
+mudou em outra aba, a action responde com erro e o export com 409, em vez de gravar ou exportar da empresa errada.
+
 Decisão: [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]].
 
 ## Autorização em camadas
@@ -65,7 +71,7 @@ Decisão: [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]].
 | 1. Proxy | `lib/supabase/middleware.ts` | Sem sessão em rota protegida → `/login?redirectTo=` |
 | 2. Layout | `app/(admin)/layout.tsx`, `app/(analista)/layout.tsx` | Empresa ativa; área de gestão exige `OWNER` ou `ADMIN` |
 | 2b. DAL | `lib/data/*` | Cada leitura repete a guarda, porque layout e página renderizam em paralelo |
-| 3. Action e Route | `lib/data/guards.ts` (`exigirAcesso`, `exigirAdmin`) | `getUser()` + empresa ativa e papel antes de operar |
+| 3. Action e Route | `lib/data/guards.ts` (`exigirAcesso`, `exigirAdmin`) | `getUser()` + empresa ativa, papel e empresa exibida antes de operar |
 | 4. Banco | Policies RLS e trigger de integridade | Barreira final por empresa, linha, valor e transição |
 
 Um gestor pode abrir `/analista/*`; um analista em `/admin/*` volta para `/analista/dashboard`.
@@ -76,27 +82,46 @@ Server Actions em `app/actions/*`. Todas validam com Zod antes de gravar, com ex
 recebe entrada. As transições de status filtram pelo estado de origem, o que evita decisão dupla.
 `valor_calculado` nunca é lido do formulário. Empresa, equipe e convite mudam só por funções do banco.
 
+- **Aprovação condicionada:** só vale se o valor ainda for o que o gestor viu na tela.
+- **Lotes:** até 5000 itens, em blocos sequenciais. Um lote não é uma transação: falha no meio devolve o que já foi gravado.
+- **No cliente:** `executarAcao()` transforma queda de rede em mensagem, sem derrubar a página nem apagar o formulário.
+
+## Leitura
+
+`lerTodas()`, em `lib/data/paginacao.ts`, percorre todas as páginas e confere o total. O Supabase corta a resposta em 1000 linhas
+sem avisar; um `select` direto daria totais e exports menores que os reais. Falha em qualquer página lança erro: nunca há lista
+parcial com cara de completa.
+
 ## Renderização
 
-As rotas que leem cookies ou `searchParams` são dinâmicas; `/esqueci-senha` não lê nenhum dos dois.
-Os exports XLSX e PDF fixam `runtime = "nodejs"`, e o `pdfkit` fica fora do bundle
-(`serverExternalPackages`).
+Todas as páginas são dinâmicas: a CSP usa um nonce por requisição, e o Next só o aplica a HTML gerado na hora. Ficam estáticos
+os assets, `robots.txt`, `sitemap.xml`, ícones e a imagem de compartilhamento. Os exports XLSX e PDF fixam
+`runtime = "nodejs"`, e `pdfkit` e `exceljs` ficam fora do bundle (`serverExternalPackages`).
 
-### Transição presa após Server Action
+O Zod não vai para o navegador: `lib/datas.ts` e `lib/auth/senha.ts` guardam, sem ele, o que a tela e o servidor compartilham.
 
-No build de produção, a transição de uma action que revalida a rota às vezes fica suspensa sem retomar, e o resultado só
-aparece na renderização seguinte. Medido na tela de equipe: até metade das tentativas, no Next 16.2.9 e também no 16.2.12. O
-estado interno do React mostra a atualização suspensa, sem nova renderização agendada.
+## Interface
 
-`useRetomarTransicao(pendente)` renderiza de novo enquanto houver pendência. Já está em `AuthForm` e `ConvidarForm`. Use em
-formulário novo cujo resultado apareça sem toast nem diálogo fechando, que já causam essa renderização. Ao atualizar o Next,
-meça de novo e remova se não for mais preciso.
+- **Tabelas:** respondem à largura do próprio contêiner, não à da tela. Colunas que não cabem somem, e o dado delas passa para
+  baixo do nome (`components/ui/table.tsx`). Nenhuma tela rola para o lado a partir de 360 px.
+- **Gráficos:** `--chart-1` a `--chart-8`, uma cor fixa por série. Os tipos menos comuns dividem a neutra, "Demais tipos", e a
+  legenda traz nome, valor e percentual.
+
+## Qualidade
+
+| Suíte | Comando | Cobre |
+| --- | --- | --- |
+| Unidade | `npm test` | Cálculo, quinzenas, CSV, exports, redirects, senha, filtros e erros |
+| Banco | `npm run test:db` | RLS, isolamento, convites e o cálculo do app contra o do trigger |
+| HTTP | `npm run test:http` | Rotas públicas, proteção das áreas, cabeçalhos e nonce no build real |
+
+A CI (`.github/workflows/ci.yml`) roda as três com lint, tipos e build, mais `npm audit` e uma checagem de segredos e autoria.
 
 ## Limitações conhecidas
 
-- Testes automatizados só de banco (RLS e integridade); sem CI.
-- Agregações do dashboard somam em JavaScript, não em SQL.
-- A CSP não restringe scripts.
+- Não há teste automatizado de navegador nem contra um Supabase real.
+- Agregações do dashboard somam em JavaScript, não em SQL. Conferido com 2300 despesas em uma quinzena.
+- A trilha é gravada pela aplicação, fora da transação. Proposta: [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]].
 - Riscos: [[02-seguranca/threat-model|Threat model]].
 
 Relacionados: [[01-arquitetura/mapa-de-arquivos|Mapa de arquivos]], [[01-arquitetura/banco-e-rls|Banco e RLS]].

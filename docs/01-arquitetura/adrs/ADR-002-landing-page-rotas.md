@@ -2,19 +2,19 @@
 title: "ADR-002: Landing page em / e rotas"
 type: adr
 status: aceito
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, adr, landing, rotas, motion]
 ---
 
 # ADR-002: Landing page em `/` e rotas
 
-Implementação prevista para a Fase 3. Depende de [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]],
-porque o CTA *Criar conta* leva a `/cadastro`.
+Implementada na Fase 3. Depende de [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001]], porque o CTA
+*Criar conta* leva a `/cadastro`.
 
 ## Contexto
 
-`app/page.tsx` não tem interface. Ele encaminha `?code=` para `/auth/callback` e redireciona o resto conforme
-sessão e papel. Quem chega sem conta vê apenas a tela de login, sem saber o que é o produto.
+Antes, `app/page.tsx` não tinha interface: encaminhava `?code=` para `/auth/callback` e redirecionava o resto conforme
+sessão e papel. Quem chegava sem conta via apenas a tela de login, sem saber o que é o produto.
 
 ## Decisão
 
@@ -22,15 +22,16 @@ sessão e papel. Quem chega sem conta vê apenas a tela de login, sem saber o qu
 
 | Situação | Resultado |
 | --- | --- |
-| `?code=` presente | Redireciona para `/auth/callback`, preservando `next` |
+| `?code=`, `?error=` ou `?error_code=` | Redireciona para `/auth/callback`, com os parâmetros do OAuth |
 | Visitante | Landing com **Entrar** (`/login`) e **Criar conta** (`/cadastro`) |
-| Autenticado com empresa | Landing com **Acessar Painel** (`rotaInicialPorPapel`), sem redirect forçado |
-| Autenticado sem empresa, ou conta suspensa | Landing com **Continuar** (`/onboarding`) |
+| Autenticado com empresa | Landing com **Acessar painel** (`rotaInicialPorPapel`), sem redirect forçado |
+| Autenticado sem empresa, ou conta suspensa | Landing com **Acessar painel** (`/onboarding`) |
+| Supabase fora do ar | Landing como para um visitante |
 
 ### Fallback OAuth obrigatório
 
-O bloco de `?code=` continua sendo a **primeira** instrução da página. Quando o `redirectTo` não está na
-allowlist, o Supabase devolve o usuário à Site URL com o `code`; sem o fallback, o login falha em silêncio.
+Esse encaminhamento é a **primeira** instrução da página. Quando o `redirectTo` não está na allowlist ou o `state`
+expirou, o Supabase devolve a pessoa à Site URL com `code` ou com o erro; sem o fallback, o login falha em silêncio.
 
 ### Sessão opcional
 
@@ -45,17 +46,25 @@ muda, e a landing não lê nenhuma tabela além do próprio perfil e vínculos.
 
 ### Motion
 
-- Shell e seções em Server Components; uma única client island, `components/landing/Reveal.tsx`.
-- `IntersectionObserver` com transições de `opacity` e `transform`, uma vez por bloco.
-- `prefers-reduced-motion` desliga o efeito; sem JavaScript, o conteúdo aparece normalmente.
-- O título do hero não anima, para preservar o LCP.
-- Sem nova dependência: Tailwind v4 e `tw-animate-css` bastam.
+- Dependência: `motion`, carregada com `LazyMotion` e `domAnimation` (`m.*`), que traz só o necessário.
+- `MotionConfig reducedMotion="user"` envolve a página. Só `opacity` e `transform` são animados, uma vez por bloco.
+- As seções continuam Server Components. São client: `Motion`, `Navbar`, `PreviaPainel`, `CalculadoraKm` e `Perfis`.
+- O HTML do servidor sai visível. Só o que está abaixo da tela é escondido depois da montagem, para revelar no scroll:
+  sem JavaScript, a página aparece inteira.
+- O título do hero não anima, para preservar o LCP. O resto do hero entra por CSS, sem esperar o JavaScript.
 
 Padrão completo em `.claude/skills/ui-motion-landing/SKILL.md`.
 
 ### Conteúdo
 
-Dados fictícios. A metadata em `app/layout.tsx` hoje descreve um "sistema interno" e deve ser revista.
+Empresa, pessoas, trajetos e valores fictícios, em `components/landing/dados.ts`. As demonstrações usam os componentes
+e o cálculo do próprio app (`StatusBadge`, `TipoBadge`, `calcularPrevia`), então não envelhecem separadas dele.
+Toda afirmação precisa ser verdadeira no código: a de segurança se apoia em [[02-seguranca/threat-model|threat model]].
+
+### Metadados
+
+Título com template, Open Graph, `robots.txt`, `sitemap.xml` e imagem de compartilhamento usam `getURLPublica()`:
+`NEXT_PUBLIC_SITE_URL`, depois o domínio de produção da Vercel, depois `localhost`. Valor malformado não derruba o build.
 
 ## Alternativas
 
@@ -64,16 +73,16 @@ Dados fictícios. A metadata em `app/layout.tsx` hoje descreve um "sistema inter
 | Landing em `/sobre` | A raiz é o endereço que as pessoas recebem |
 | Redirecionar autenticado direto ao painel | Impede rever a página e esconde o estado da sessão |
 | Mover `?code=` para o proxy e tornar `/` estática | Ganho pequeno; o CTA ainda depende da sessão |
-| Framer Motion | JavaScript extra para um efeito que o CSS resolve |
+| Só CSS e `IntersectionObserver` | Bastava para o reveal. A troca de total na prévia e a saída de elementos pedem uma biblioteca |
 
 ## Consequências
 
-- `/` segue dinâmica, por ler cookies e `searchParams`.
+- `/` segue dinâmica, por ler cookies e `searchParams` e pelo nonce da CSP.
 - Quem usava `/` como atalho para o painel passa a dar um clique a mais.
 
 ## Aceite
 
-- [ ] `/?code=x&next=/admin/dashboard` chega em `/auth/callback` com os dois parâmetros
-- [ ] Visitante e autenticado veem os CTAs corretos, sem loop de redirect
-- [ ] `/admin/dashboard` sem sessão continua indo para `/login`
-- [ ] Legível sem JavaScript e com movimento reduzido
+- [x] `/?code=x&next=...` chega em `/auth/callback` com os dois parâmetros (`npm run test:http`)
+- [x] Visitante e autenticado veem os CTAs corretos, sem loop de redirect
+- [x] `/admin/dashboard` sem sessão continua indo para `/login` (`npm run test:http`)
+- [x] Legível sem JavaScript e com movimento reduzido

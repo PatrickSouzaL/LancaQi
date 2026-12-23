@@ -1,5 +1,6 @@
 import { AdminHeader } from "@/components/admin/AdminHeader";
 import { AppSidebar } from "@/components/admin/AppSidebar";
+import { EmpresaAtivaProvider } from "@/components/EmpresaAtiva";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { requireAdmin } from "@/lib/data/auth";
 
@@ -21,15 +22,19 @@ export default async function AdminLayout({
 }) {
   const usuario = await requireAdmin();
 
+  const { id, nome } = usuario.organizacao;
+
   return (
-    <SidebarProvider>
-      <AppSidebar usuario={usuario} />
-      <SidebarInset>
-        <AdminHeader />
-        <main className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-8">
-          {children}
-        </main>
-      </SidebarInset>
-    </SidebarProvider>
+    <EmpresaAtivaProvider empresa={{ id, nome }}>
+      <SidebarProvider>
+        <AppSidebar usuario={usuario} />
+        <SidebarInset>
+          <AdminHeader />
+          <main className="flex flex-1 flex-col gap-6 bg-background p-4 md:p-8">
+            {children}
+          </main>
+        </SidebarInset>
+      </SidebarProvider>
+    </EmpresaAtivaProvider>
   );
 }

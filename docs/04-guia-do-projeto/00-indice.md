@@ -2,7 +2,7 @@
 title: Índice do vault
 type: guia
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, indice]
 ---
 
@@ -29,6 +29,7 @@ Abra a pasta `docs/` como cofre no Obsidian. Leia só o que a tarefa pede.
 - [[01-arquitetura/adrs/ADR-001-auth-multi-provider|ADR-001: autenticação multi-provedor]]
 - [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002: landing page e rotas]]
 - [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003: arquitetura multi-tenant]]
+- [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004: trilha gravada pelo banco]] (proposta)
 
 ## Como operar
 
@@ -44,5 +45,6 @@ Abra a pasta `docs/` como cofre no Obsidian. Leia só o que a tarefa pede.
 | Mexer em despesas ou fechamento | Fluxo de reembolsos, mapa de arquivos |
 | Mudar schema ou policy | Banco e RLS, ADR-003, threat model |
 | Mexer em empresas, equipe ou convites | ADR-003, threat model |
-| Criar a landing | ADR-002 |
+| Mexer na landing | ADR-002 |
+| Mexer na trilha, no pagamento ou na exclusão | ADR-004 |
 | Montar o ambiente | Ambiente local e deploy |

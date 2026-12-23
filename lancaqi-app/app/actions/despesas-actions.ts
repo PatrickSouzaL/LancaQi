@@ -2,16 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import {
-  parseISO,
-  subYears,
-  subDays,
-  isAfter,
-  isBefore,
-  startOfDay,
-} from "date-fns";
 
-import { calcularPrevia } from "@/lib/calculo";
+import { arredondar, calcularPrevia, VALOR_MAXIMO } from "@/lib/calculo";
 import {
   ehTipoValido,
   exigeCliente,
@@ -22,8 +14,10 @@ import {
   usaTrajetoTexto,
   usaValorDeclarado,
 } from "@/lib/despesas-tipos";
+import { exigirAcesso, exigirAdmin, type AcessoContext } from "@/lib/data/guards";
+import { DIAS_RETROATIVOS, limitesDataDespesa } from "@/lib/datas";
+import { isoDate } from "@/lib/periodo";
 import type { createClient } from "@/lib/supabase/server";
-import { exigirAcesso, exigirAdmin } from "@/lib/data/guards";
 import type { ConfiguracoesTaxas, TipoDespesa } from "@/lib/types";
 
 /**
@@ -32,6 +26,17 @@ import type { ConfiguracoesTaxas, TipoDespesa } from "@/lib/types";
 export type CriarDespesaState =
   | { ok: true }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
+
+/**
+ * Número com as mesmas 2 casas da coluna. O arredondamento vem antes da regra "maior que
+ * zero": 0,004 seria aceito aqui e viraria 0 no banco.
+ */
+const numeroNaoNegativo = (negativo: string) =>
+  z.coerce
+    .number("Informe um número.")
+    .min(0, negativo)
+    .max(VALOR_MAXIMO, "Valor acima do limite permitido.")
+    .transform(arredondar);
 
 /**
  * Validação Zod da entrada. NUNCA inclui `valor_calculado` — o valor financeiro
@@ -51,44 +56,22 @@ export type CriarDespesaState =
  */
 const DespesaCamposSchema = z.object({
   data: z
-    .string()
+    .string("Informe a data.")
     .min(1, "Informe a data.")
-    .refine(
-      (val) => {
-        try {
-          const parsedDate = parseISO(val);
-          if (isNaN(parsedDate.getTime())) return false;
-          const today = startOfDay(new Date());
-          const oneYearAgo = startOfDay(subYears(new Date(), 1));
-          const target = startOfDay(parsedDate);
-          return !isAfter(target, today) && !isBefore(target, oneYearAgo);
-        } catch {
-          return false;
-        }
-      },
-      {
-        message:
-          "A data não pode ser no futuro e deve ter no máximo 1 ano para trás.",
-      },
-    ),
+    .pipe(isoDate)
+    .refine((data) => data <= limitesDataDespesa().hoje, "A data não pode ser no futuro."),
   tipo: z.custom<TipoDespesa>(
     (val) => typeof val === "string" && ehTipoValido(val),
     { message: "Tipo de despesa inválido." },
   ),
-  quantidade_km: z.coerce
-    .number()
-    .min(0, "A quilometragem não pode ser negativa.")
-    .optional(),
-  valor_declarado: z.coerce
-    .number()
-    .min(0, "O valor não pode ser negativo.")
-    .optional(),
-  descricao: z.string().trim().max(1000).optional(),
+  quantidade_km: numeroNaoNegativo("A quilometragem não pode ser negativa.").optional(),
+  valor_declarado: numeroNaoNegativo("O valor não pode ser negativo.").optional(),
+  descricao: z.string().trim().max(1000, "Use no máximo 1000 caracteres.").optional(),
   origem_cliente_id: z.string().uuid("Origem inválida.").optional(),
   cliente_id: z.string().uuid("Cliente inválido.").optional(),
   // Trajeto por texto livre (pedágio/estacionamento/passagem).
-  origem: z.string().trim().max(200).optional(),
-  destino: z.string().trim().max(200).optional(),
+  origem: z.string().trim().max(200, "Use no máximo 200 caracteres.").optional(),
+  destino: z.string().trim().max(200, "Use no máximo 200 caracteres.").optional(),
 });
 
 type DespesaCampos = z.infer<typeof DespesaCamposSchema>;
@@ -122,28 +105,26 @@ const REFINE_DESCRICAO = {
   message: "Descreva a despesa.",
 };
 
-// Regra exclusiva da CRIAÇÃO: a data não pode ter mais de 3 dias no passado.
-// (A edição continua sob a janela de 1 ano do schema base — não trava despesas
-// antigas já registradas.)
-const exigeCriacaoRecente = (d: DespesaCampos) => {
-  try {
-    const target = startOfDay(parseISO(d.data));
-    const tresDiasAtras = startOfDay(subDays(new Date(), 3));
-    return !isBefore(target, tresDiasAtras);
-  } catch {
-    return false;
-  }
-};
+// A janela de datas depende da operação: a edição é mais larga para não travar despesas
+// antigas já registradas.
+const exigeDataRecente = (d: DespesaCampos) =>
+  d.data >= limitesDataDespesa().minCriacao;
 const REFINE_DATA_RECENTE = {
   path: ["data"],
-  message: "A data não pode ter mais de 3 dias no passado.",
+  message: `A data não pode ter mais de ${DIAS_RETROATIVOS} dias no passado.`,
+};
+const exigeDataEditavel = (d: DespesaCampos) =>
+  d.data >= limitesDataDespesa().minEdicao;
+const REFINE_DATA_EDITAVEL = {
+  path: ["data"],
+  message: "A data não pode ter mais de 1 ano no passado.",
 };
 
 const CriarDespesaSchema = DespesaCamposSchema.refine(exigeKmValido, REFINE_KM)
   .refine(exigeClienteObrigatorio, REFINE_CLIENTE)
   .refine(exigeValorDeclarado, REFINE_VALOR)
   .refine(exigeDescricaoPreenchida, REFINE_DESCRICAO)
-  .refine(exigeCriacaoRecente, REFINE_DATA_RECENTE);
+  .refine(exigeDataRecente, REFINE_DATA_RECENTE);
 
 const EditarDespesaSchema = DespesaCamposSchema.extend({
   id: z.string().uuid("Identificador inválido."),
@@ -151,7 +132,8 @@ const EditarDespesaSchema = DespesaCamposSchema.extend({
   .refine(exigeKmValido, REFINE_KM)
   .refine(exigeClienteObrigatorio, REFINE_CLIENTE)
   .refine(exigeValorDeclarado, REFINE_VALOR)
-  .refine(exigeDescricaoPreenchida, REFINE_DESCRICAO);
+  .refine(exigeDescricaoPreenchida, REFINE_DESCRICAO)
+  .refine(exigeDataEditavel, REFINE_DATA_EDITAVEL);
 
 /** Linha de `configuracoes_taxas` (tipagem estrita da resposta do banco). */
 interface ConfiguracoesTaxasRow {
@@ -287,7 +269,7 @@ async function resolverTrajeto(
 }
 
 /**
- * Monta os campos derivados (KM, valor, valor_declarado) comuns às três actions.
+ * Monta os campos derivados (KM, valor, valor_declarado) comuns à criação e à edição.
  * `valor_calculado` é a fonte única dos dashboards: nos deslocamentos vem da
  * taxa; nos tipos de despesa é o próprio valor declarado.
  */
@@ -305,6 +287,52 @@ function derivarValores(dados: DespesaCampos, taxas: ConfiguracoesTaxas) {
   );
   const descricao = dados.descricao?.trim() || null;
   return { km, valorDeclarado, valorCalculado, descricao };
+}
+
+type PreparoDespesa =
+  | { ok: false; error: string; fieldErrors?: Record<string, string> }
+  | { ok: true; campos: Record<string, string | number | null> };
+
+/** Resolve taxas, trajeto e valor e devolve as colunas a gravar (criação e edição). */
+async function prepararDespesa(
+  supabase: SupabaseServerClient,
+  organizacaoId: string,
+  dados: DespesaCampos,
+): Promise<PreparoDespesa> {
+  const taxas = await lerTaxas(supabase, organizacaoId);
+  if (!taxas) {
+    return { ok: false, error: "Não foi possível obter as taxas vigentes." };
+  }
+
+  const trajeto = await resolverTrajeto(supabase, organizacaoId, dados);
+  if (!trajeto.ok) return trajeto;
+
+  const { km, valorDeclarado, valorCalculado, descricao } = derivarValores(dados, taxas);
+  // KM e taxa cabem na coluna, mas o produto pode não caber.
+  if (valorCalculado > VALOR_MAXIMO) {
+    return {
+      ok: false,
+      error: "Verifique os campos do formulário.",
+      fieldErrors: {
+        quantidade_km: "O valor calculado passa do limite permitido. Confira a quilometragem.",
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    campos: {
+      data: dados.data,
+      origem: trajeto.origem,
+      destino: trajeto.destino,
+      tipo: dados.tipo,
+      quantidade_km: km,
+      valor_calculado: valorCalculado,
+      valor_declarado: valorDeclarado,
+      descricao,
+      cliente_id: trajeto.clienteId,
+    },
+  };
 }
 
 /** Revalida todas as telas que listam/agregam despesas. */
@@ -329,7 +357,7 @@ function revalidarListagens() {
 export async function criarDespesa(
   formData: FormData,
 ): Promise<CriarDespesaState> {
-  const ctx = await exigirAcesso();
+  const ctx = await exigirAcesso(formData.get("empresa"));
   if (!ctx.ok) return ctx;
   const { supabase, userId, organizacaoId } = ctx;
 
@@ -343,33 +371,13 @@ export async function criarDespesa(
     };
   }
 
-  const { data, tipo } = parsed.data;
-
-  const taxas = await lerTaxas(supabase, organizacaoId);
-  if (!taxas) {
-    return { ok: false, error: "Não foi possível obter as taxas vigentes." };
-  }
-
-  const trajeto = await resolverTrajeto(supabase, organizacaoId, parsed.data);
-  if (!trajeto.ok) return { ok: false, error: trajeto.error };
-
-  const { km, valorDeclarado, valorCalculado, descricao } = derivarValores(
-    parsed.data,
-    taxas,
-  );
+  const preparo = await prepararDespesa(supabase, organizacaoId, parsed.data);
+  if (!preparo.ok) return preparo;
 
   const { error: insertError } = await supabase.from("despesas").insert({
+    ...preparo.campos,
     organizacao_id: organizacaoId,
     usuario_id: userId,
-    data,
-    origem: trajeto.origem,
-    destino: trajeto.destino,
-    tipo,
-    quantidade_km: km,
-    valor_calculado: valorCalculado,
-    valor_declarado: valorDeclarado,
-    descricao,
-    cliente_id: trajeto.clienteId,
   });
 
   if (insertError) {
@@ -382,7 +390,7 @@ export async function criarDespesa(
 }
 
 // ---------------------------------------------------------------------------
-// Editar despesa (analista; somente a própria e enquanto PENDENTE)
+// Editar despesa (somente enquanto PENDENTE)
 // ---------------------------------------------------------------------------
 
 export type EditarDespesaState =
@@ -390,17 +398,15 @@ export type EditarDespesaState =
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 /**
- * Edita uma despesa do próprio analista. Mesmo rigor de `criarDespesa`. Os
- * filtros `usuario_id = auth.uid()` + `status = 'PENDENTE'` garantem que só a
- * dona edite, e só enquanto pendente (a RLS é a barreira final).
+ * Edição compartilhada pelas duas actions abaixo, com o mesmo rigor de `criarDespesa`.
+ * `donoId` restringe às despesas dessa pessoa; `null` alcança qualquer uma da empresa. O
+ * filtro `status = 'PENDENTE'` vale para todos: despesa decidida é imutável.
  */
-export async function editarDespesa(
+async function salvarEdicao(
+  { supabase, organizacaoId }: Extract<AcessoContext, { ok: true }>,
   formData: FormData,
+  donoId: string | null,
 ): Promise<EditarDespesaState> {
-  const ctx = await exigirAcesso();
-  if (!ctx.ok) return ctx;
-  const { supabase, userId, organizacaoId } = ctx;
-
   const parsed = EditarDespesaSchema.safeParse({
     id: formData.get("id"),
     ...camposDoForm(formData),
@@ -414,133 +420,53 @@ export async function editarDespesa(
     };
   }
 
-  const { id, data, tipo } = parsed.data;
+  const preparo = await prepararDespesa(supabase, organizacaoId, parsed.data);
+  if (!preparo.ok) return preparo;
 
-  const taxas = await lerTaxas(supabase, organizacaoId);
-  if (!taxas) {
-    return { ok: false, error: "Não foi possível obter as taxas vigentes." };
-  }
-
-  const trajeto = await resolverTrajeto(supabase, organizacaoId, parsed.data);
-  if (!trajeto.ok) return { ok: false, error: trajeto.error };
-
-  const { km, valorDeclarado, valorCalculado, descricao } = derivarValores(
-    parsed.data,
-    taxas,
-  );
-
-  const { data: atualizadas, error: updateError } = await supabase
+  let consulta = supabase
     .from("despesas")
-    .update({
-      data,
-      origem: trajeto.origem,
-      destino: trajeto.destino,
-      tipo,
-      quantidade_km: km,
-      valor_calculado: valorCalculado,
-      valor_declarado: valorDeclarado,
-      descricao,
-      cliente_id: trajeto.clienteId,
-    })
-    .eq("id", id)
+    .update(preparo.campos)
+    .eq("id", parsed.data.id)
     .eq("organizacao_id", organizacaoId)
-    .eq("usuario_id", userId)
-    .eq("status", "PENDENTE")
-    .select("id");
+    .eq("status", "PENDENTE");
+  if (donoId !== null) consulta = consulta.eq("usuario_id", donoId);
+
+  const { data: atualizadas, error: updateError } = await consulta.select("id");
 
   if (updateError) {
-    console.error("editarDespesa: falha no UPDATE.", updateError.message);
+    console.error("salvarEdicao: falha no UPDATE.", updateError.message);
     return { ok: false, error: "Não foi possível salvar as alterações." };
   }
 
+  revalidarListagens();
   if (!atualizadas || atualizadas.length === 0) {
     return {
       ok: false,
-      error: "Esta despesa não pode mais ser editada (já paga ou inexistente).",
+      error: "Esta despesa não pode mais ser editada: já foi decidida ou excluída.",
     };
   }
-
-  revalidarListagens();
   return { ok: true };
 }
 
-// ---------------------------------------------------------------------------
-// Editar despesa como ADMIN (qualquer analista; somente enquanto PENDENTE)
-// ---------------------------------------------------------------------------
+/** Edita uma despesa do próprio analista (a RLS é a barreira final). */
+export async function editarDespesa(
+  formData: FormData,
+): Promise<EditarDespesaState> {
+  const ctx = await exigirAcesso(formData.get("empresa"));
+  if (!ctx.ok) return ctx;
+  return salvarEdicao(ctx, formData, ctx.userId);
+}
 
 /**
- * Edição administrativa de despesa. Diferente de `editarDespesa`, NÃO filtra por
- * `usuario_id` (o admin pode editar o lançamento de qualquer analista), mas
- * mantém `status = 'PENDENTE'` — despesas pagas são imutáveis. O `usuario_id`
- * da linha NÃO é alterado. Autorização: `exigirAdmin` + RLS.
+ * Edição administrativa: o gestor corrige o lançamento de qualquer analista da empresa.
+ * O `usuario_id` da linha NÃO é alterado. Autorização: `exigirAdmin` + RLS.
  */
 export async function editarDespesaAdmin(
   formData: FormData,
 ): Promise<EditarDespesaState> {
-  const ctx = await exigirAdmin();
+  const ctx = await exigirAdmin(formData.get("empresa"));
   if (!ctx.ok) return ctx;
-  const { supabase, organizacaoId } = ctx;
-
-  const parsed = EditarDespesaSchema.safeParse({
-    id: formData.get("id"),
-    ...camposDoForm(formData),
-  });
-
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: "Verifique os campos do formulário.",
-      fieldErrors: fieldErrorsDe(parsed.error),
-    };
-  }
-
-  const { id, data, tipo } = parsed.data;
-
-  const taxas = await lerTaxas(supabase, organizacaoId);
-  if (!taxas) {
-    return { ok: false, error: "Não foi possível obter as taxas vigentes." };
-  }
-
-  const trajeto = await resolverTrajeto(supabase, organizacaoId, parsed.data);
-  if (!trajeto.ok) return { ok: false, error: trajeto.error };
-
-  const { km, valorDeclarado, valorCalculado, descricao } = derivarValores(
-    parsed.data,
-    taxas,
-  );
-
-  const { data: atualizadas, error: updateError } = await supabase
-    .from("despesas")
-    .update({
-      data,
-      origem: trajeto.origem,
-      destino: trajeto.destino,
-      tipo,
-      quantidade_km: km,
-      valor_calculado: valorCalculado,
-      valor_declarado: valorDeclarado,
-      descricao,
-      cliente_id: trajeto.clienteId,
-    })
-    .eq("id", id)
-    .eq("organizacao_id", organizacaoId)
-    .eq("status", "PENDENTE")
-    .select("id");
-
-  if (updateError) {
-    console.error("editarDespesaAdmin: falha no UPDATE.", updateError.message);
-    return { ok: false, error: "Não foi possível salvar as alterações." };
-  }
-
-  if (!atualizadas || atualizadas.length === 0) {
-    return {
-      ok: false,
-      error: "Despesas pagas não podem ser editadas.",
-    };
-  }
-
-  revalidarListagens();
-  return { ok: true };
+  return salvarEdicao(ctx, formData, null);
 }
 
 // ---------------------------------------------------------------------------
@@ -557,8 +483,9 @@ export type ExcluirDespesaState = { ok: true } | { ok: false; error: string };
  */
 export async function excluirDespesa(
   id: string,
+  empresa: string,
 ): Promise<ExcluirDespesaState> {
-  const ctx = await exigirAcesso();
+  const ctx = await exigirAcesso(empresa);
   if (!ctx.ok) return ctx;
   const { supabase, organizacaoId } = ctx;
 
@@ -580,6 +507,7 @@ export async function excluirDespesa(
   }
 
   if (!removidas || removidas.length === 0) {
+    revalidarListagens();
     return { ok: false, error: "Você não pode excluir esta despesa." };
   }
 

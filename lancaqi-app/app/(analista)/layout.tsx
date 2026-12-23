@@ -1,12 +1,12 @@
 import { AnalistaNav } from "@/components/analista/AnalistaNav";
 import { AnalistaUserMenu } from "@/components/analista/AnalistaUserMenu";
 import { BrandMark } from "@/components/BrandMark";
+import { EmpresaAtivaProvider } from "@/components/EmpresaAtiva";
 import { getUsuarioPerfil } from "@/lib/data/auth";
 
 /**
  * Layout do Analista (Server Component): topbar minimalista focada no usuário
- * final, conforme Visao_Analista.md (simplicidade, zero atrito). A
- * interatividade (rota ativa) fica isolada em AnalistaNav ("use client").
+ * final. A interatividade (rota ativa) fica isolada em AnalistaNav ("use client").
  *
  * A identidade e a empresa ativa vêm de `getUsuarioPerfil`.
  */
@@ -16,6 +16,7 @@ export default async function AnalistaLayout({
   children: React.ReactNode;
 }) {
   const analista = await getUsuarioPerfil();
+  const { id, nome } = analista.organizacao;
 
   return (
     <div className="flex min-h-full flex-col bg-background">
@@ -28,7 +29,7 @@ export default async function AnalistaLayout({
             <div className="grid leading-tight">
               <span className="font-semibold tracking-tight">LançaQi</span>
               <span className="hidden max-w-40 truncate text-xs text-muted-foreground md:block">
-                {analista.organizacao.nome}
+                {nome}
               </span>
             </div>
           </div>
@@ -40,7 +41,7 @@ export default async function AnalistaLayout({
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 md:px-6 md:py-8">
-        {children}
+        <EmpresaAtivaProvider empresa={{ id, nome }}>{children}</EmpresaAtivaProvider>
       </main>
     </div>
   );

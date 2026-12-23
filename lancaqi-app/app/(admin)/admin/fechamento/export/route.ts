@@ -1,68 +1,23 @@
-import { getDespesasFechamento } from "@/lib/data/despesas";
-import { exigirAdmin } from "@/lib/data/guards";
-import { formatarData, labelStatus, labelTipo } from "@/lib/format";
-import { gerarCsv } from "@/lib/csv";
-import { periodoFechamento } from "@/lib/periodo";
+import {
+  gerarCsvDespesas,
+  lerFechamento,
+  MIME_CSV,
+  responderExport,
+} from "@/lib/exportacao";
 
 /**
- * Exporta as despesas do Fechamento Quinzenal em CSV.
- *
- * Gerado 100% server-side: `getUser()` → papel → leitura via RLS → CSV.
- * É um endpoint GET autenticado (cookies de sessão), então o link de download
- * funciona direto no navegador. Separador `;` + BOM para abrir no Excel pt-BR.
- *
- * `?periodo=anterior` espelha o modo consulta da tela: quinzena passada com
- * APROVADO + PAGO; o padrão é só APROVADO da quinzena vigente. Em nenhum dos
- * casos entram PENDENTE ou NEGADO.
+ * Exporta as despesas do Fechamento Quinzenal em CSV, no recorte da tela
+ * (`periodo` e `ref`, ver `periodoFechamento`). PENDENTE e NEGADO nunca entram.
  */
 export async function GET(request: Request) {
-  const contexto = await exigirAdmin();
-  if (!contexto.ok) {
-    return new Response(contexto.error, { status: 403 });
-  }
-
-  // Mesmo recorte da tela: consulta → aprovadas + pagas; vigente → aprovadas.
-  const { consulta, periodo } = periodoFechamento(
-    new URL(request.url).searchParams.get("periodo"),
-  );
-  const pendentes = await getDespesasFechamento(periodo, {
-    incluirPagas: consulta,
-  });
-
-  const cabecalho = [
-    "Analista",
-    "Data",
-    "Tipo",
-    "Origem",
-    "Destino",
-    "KM",
-    "Valor (R$)",
-    "Status",
-  ];
-
-  const linhas = pendentes.map((d) => [
-    d.usuario_nome,
-    formatarData(d.data),
-    labelTipo(d.tipo),
-    d.origem,
-    d.destino,
-    // Números no padrão pt-BR (vírgula decimal) para o Excel reconhecer.
-    String(d.quantidade_km).replace(".", ","),
-    d.valor_calculado.toFixed(2).replace(".", ","),
-    labelStatus(d.status),
-  ]);
-
-  const hoje = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-  }).format(new Date());
-  const nome = consulta ? "despesas-aprovadas-anterior" : "despesas-aprovadas";
-
-  return new Response(gerarCsv(cabecalho, linhas), {
-    status: 200,
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${nome}-${hoje}.csv"`,
-      "Cache-Control": "no-store",
-    },
+  return responderExport(request, async (params) => {
+    const { recorte, despesas } = await lerFechamento(params);
+    return {
+      base: "despesas-aprovadas",
+      recorte: recorte.arquivo,
+      extensao: "csv",
+      tipo: MIME_CSV,
+      corpo: gerarCsvDespesas(despesas),
+    };
   });
 }

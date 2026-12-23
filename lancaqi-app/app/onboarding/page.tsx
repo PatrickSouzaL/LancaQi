@@ -9,7 +9,7 @@ import { ContaAtual } from "@/components/auth/ContaAtual";
 import { getSessao } from "@/lib/data/auth";
 import { rotaInicialPorPapel } from "@/lib/navegacao";
 
-export const metadata: Metadata = { title: "Sua empresa — LançaQi" };
+export const metadata: Metadata = { title: "Sua empresa" };
 
 /**
  * Destino de quem entrou e ainda não tem empresa: criar a própria ou usar um convite.
@@ -42,7 +42,7 @@ export default async function OnboardingPage() {
         ativa && (
           <Link
             href={rotaInicialPorPapel(ativa.papel)}
-            className="font-medium text-primary hover:underline"
+            className="font-medium text-primary underline underline-offset-4"
           >
             Voltar para {ativa.nome}
           </Link>

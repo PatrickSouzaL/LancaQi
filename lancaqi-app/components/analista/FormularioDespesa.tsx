@@ -1,18 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Calendar as CalendarIcon, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import {
-  format,
-  parseISO,
-  subYears,
-  subDays,
-  isAfter,
-  isBefore,
-  startOfDay,
-} from "date-fns";
+import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 import {
@@ -24,6 +17,7 @@ import {
   ClienteCombobox,
   type OpcaoCliente,
 } from "@/components/ClienteCombobox";
+import { useEmpresaExibida } from "@/components/EmpresaAtiva";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,7 +41,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { calcularPrevia } from "@/lib/calculo";
+import { avisarErro, executarAcao } from "@/lib/acao-cliente";
+import { arredondar, calcularPrevia, VALOR_MAXIMO } from "@/lib/calculo";
+import { DIAS_RETROATIVOS, limitesDataDespesa } from "@/lib/datas";
 import {
   categoriaDe,
   exigeCliente,
@@ -70,18 +66,65 @@ import type {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type Erros = Partial<
-  Record<
-    "data" | "tipo" | "origem" | "cliente" | "km" | "valor" | "descricao",
-    string
-  >
->;
+/** Campos com erro, na ordem da tela. O nome é também o `id` do elemento. */
+const CAMPOS = [
+  "data",
+  "categoria",
+  "tipo",
+  "origem",
+  "cliente",
+  "km",
+  "valor",
+  "descricao",
+] as const;
+
+type Campo = (typeof CAMPOS)[number];
+type Erros = Partial<Record<Campo, string>>;
+
+/** De/para entre os campos validados na Server Action e os do formulário. */
+const CAMPO_SERVIDOR: Record<string, Campo> = {
+  data: "data",
+  tipo: "tipo",
+  origem_cliente_id: "origem",
+  cliente_id: "cliente",
+  quantidade_km: "km",
+  valor_declarado: "valor",
+  descricao: "descricao",
+};
+
+const ERRO_LIMITE = "Valor acima do limite permitido.";
+
+/** Erro de um campo numérico, ou `undefined` se cabe na coluna `numeric(10,2)`. */
+function erroDeNumero(texto: string, mensagemVazio: string): string | undefined {
+  const n = Number(texto);
+  if (!(n > 0)) return mensagemVazio;
+  if (n > VALOR_MAXIMO) return ERRO_LIMITE;
+  if (arredondar(n) !== n) return "Use no máximo duas casas decimais.";
+}
+
+/** Leva o foco ao primeiro campo inválido, centralizado para não ficar sob o cabeçalho. */
+function focarPrimeiroErro(erros: Erros) {
+  const campo = CAMPOS.find((c) => erros[c]);
+  const elemento = campo && document.getElementById(campo);
+  if (!elemento) return;
+  elemento.focus({ preventScroll: true });
+  elemento.scrollIntoView({ block: "center" });
+}
+
+function ErroCampo({ campo, erros }: { campo: Campo; erros: Erros }) {
+  if (!erros[campo]) return null;
+  return (
+    <p id={`${campo}-erro`} role="alert" className="text-sm text-destructive">
+      {erros[campo]}
+    </p>
+  );
+}
 
 // Origem/destino em texto vêm mapeados como "—" quando nulos (ver mappers).
 const semTraco = (v: string | undefined) => (v && v !== "—" ? v : "");
 
 /**
- * Formulário de lançamento — agora cobre DESLOCAMENTOS e DESPESAS gerais.
+ * Formulário de lançamento de deslocamentos e despesas gerais.
  *
  * Fluxo encadeado de selects:
  *   1) Categoria (Deslocamento | Despesa) — controle visual.
@@ -100,16 +143,26 @@ export function FormularioDespesa({
   clientes,
   despesa,
   onSucesso,
+  onPendente,
   comoAdmin = false,
+  mostrarEmpresa = false,
 }: {
   taxas: ConfiguracoesTaxas;
   clientes: OpcaoCliente[];
   despesa?: Despesa;
   onSucesso?: () => void;
-  /** Edição administrativa (auditoria): usa a action que não filtra por dono. */
+  /**
+   * Avisa quando um envio começa e termina, para o painel que contém o formulário não
+   * fechar no meio. Passe uma função estável (um `setState`).
+   */
+  onPendente?: (pendente: boolean) => void;
+  /** Uso pela gestão: a edição não filtra por dono e o retorno é à área de gestão. */
   comoAdmin?: boolean;
+  /** Diz em qual empresa o lançamento entra. Para quem participa de mais de uma. */
+  mostrarEmpresa?: boolean;
 }) {
   const editando = despesa !== undefined;
+  const empresa = useEmpresaExibida();
 
   // Na edição de MOTO/CARRO, a origem foi salva como TEXTO (nome do cliente);
   // recupera o id correspondente para pré-selecionar o combobox.
@@ -148,12 +201,16 @@ export function FormularioDespesa({
   const [mostrarModalContinuar, setMostrarModalContinuar] = useState(false);
   const router = useRouter();
 
-  // Janela de datas permitida. Na CRIAÇÃO, limita a no máximo 3 dias no passado;
-  // na EDIÇÃO, mantém 1 ano para não travar despesas antigas já registradas.
-  const hoje = startOfDay(new Date());
-  const limiteInferior = startOfDay(
-    editando ? subYears(new Date(), 1) : subDays(new Date(), 3),
-  );
+  useEffect(() => {
+    onPendente?.(enviando);
+    // No sucesso o painel fecha e desmonta o formulário ainda com o envio pendente.
+    return () => onPendente?.(false);
+  }, [enviando, onPendente]);
+
+  // Janela de datas, a mesma do servidor. A edição aceita um ano para não travar
+  // despesas antigas já registradas.
+  const { hoje, minCriacao, minEdicao } = limitesDataDespesa();
+  const dataMinima = editando ? minEdicao : minCriacao;
 
   // Visibilidade dos campos finais conforme o tipo escolhido.
   const temTipo = tipo !== "";
@@ -163,11 +220,13 @@ export function FormularioDespesa({
   const mostrarClienteAvulso = temTipo && usaClienteAvulso(tipo);
   const clienteObrigatorio = temTipo && exigeCliente(tipo);
   const mostrarValor = temTipo && usaValorDeclarado(tipo);
-  // Descrição é persistida (coluna `descricao`) e vale para TODOS os tipos —
-  // inclusive deslocamentos. O antigo campo "Observação" não era gravado.
+  // A descrição vale para todos os tipos, inclusive deslocamentos.
   const mostrarDescricao = temTipo;
   // Nos tipos de DESPESA a descrição é OBRIGATÓRIA (detalhar o gasto).
   const descricaoObrigatoria = temTipo && exigeDescricao(tipo);
+
+  const faltaCadastrarClientes =
+    clientes.length === 0 && (mostrarTrajetoCliente || clienteObrigatorio);
 
   const opcoesTipo = categoria ? OPCOES_POR_CATEGORIA[categoria] : [];
 
@@ -182,28 +241,25 @@ export function FormularioDespesa({
     const e: Erros = {};
     if (!data) {
       e.data = "Informe a data.";
-    } else {
-      try {
-        const target = startOfDay(parseISO(data));
-        if (isAfter(target, hoje)) {
-          e.data = "A data não pode ser no futuro.";
-        } else if (isBefore(target, limiteInferior)) {
-          e.data = editando
-            ? "A data não pode ter mais de 1 ano para trás."
-            : "A data não pode ter mais de 3 dias no passado.";
-        }
-      } catch {
-        e.data = "Data inválida.";
-      }
+    } else if (data > hoje) {
+      e.data = "A data não pode ser no futuro.";
+    } else if (data < dataMinima) {
+      e.data = editando
+        ? "A data não pode ter mais de 1 ano no passado."
+        : `A data não pode ter mais de ${DIAS_RETROATIVOS} dias no passado.`;
+    }
+    if (categoria === "") {
+      e.categoria = "Selecione a categoria.";
+      return e;
     }
     if (tipo === "") {
       e.tipo = "Selecione o tipo.";
       return e;
     }
     if (mostrarKm) {
-      const kmNum = Number(km);
-      if (km.trim() === "" || Number.isNaN(kmNum) || kmNum <= 0)
-        e.km = "Informe uma quilometragem maior que zero.";
+      e.km = erroDeNumero(km, "Informe uma quilometragem maior que zero.");
+      // KM e taxa cabem na coluna, mas o produto pode não caber.
+      if (!e.km && previa !== null && previa > VALOR_MAXIMO) e.km = ERRO_LIMITE;
     }
     // Trajeto por cliente (Moto/Carro): origem E destino são obrigatórios.
     if (mostrarTrajetoCliente) {
@@ -214,13 +270,7 @@ export function FormularioDespesa({
       e.cliente = "Selecione o cliente.";
     }
     if (mostrarValor) {
-      const valorNum = Number(valorDeclarado);
-      if (
-        valorDeclarado.trim() === "" ||
-        Number.isNaN(valorNum) ||
-        valorNum <= 0
-      )
-        e.valor = "Informe um valor maior que zero.";
+      e.valor = erroDeNumero(valorDeclarado, "Informe um valor maior que zero.");
     }
     if (descricaoObrigatoria && descricao.trim() === "") {
       e.descricao = "Descreva a despesa.";
@@ -251,32 +301,44 @@ export function FormularioDespesa({
     setDestinoTexto("");
     setKm("");
     setValorDeclarado("");
-    setErros({});
+    manterSoErroDaData();
   }
 
-  // Mapeia os campos retornados pela Server Action (Zod) para os do formulário.
-  const CAMPO_SERVIDOR: Record<string, keyof Erros> = {
-    data: "data",
-    tipo: "tipo",
-    origem_cliente_id: "origem",
-    cliente_id: "cliente",
-    quantidade_km: "km",
-    valor_declarado: "valor",
-    descricao: "descricao",
-  };
+  function onTipoChange(v: string) {
+    setTipo(v as TipoDespesa);
+    manterSoErroDaData();
+  }
+
+  // Outra categoria ou tipo mostra outros campos: os erros deles deixam de valer.
+  function manterSoErroDaData() {
+    setErros((atuais) => ({ data: atuais.data }));
+  }
+
+  function mostrarErros(novos: Erros) {
+    setErros(novos);
+    focarPrimeiroErro(novos);
+  }
+
+  /** Atributos de acessibilidade do controle de um campo. */
+  function ariaErro(campo: Campo) {
+    return {
+      "aria-invalid": Boolean(erros[campo]),
+      "aria-describedby": erros[campo] ? `${campo}-erro` : undefined,
+    };
+  }
 
   function onSubmit(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     if (enviando) return; // previne duplo clique
 
     const novosErros = validar();
-    setErros(novosErros);
-    if (Object.keys(novosErros).length > 0) return;
-    if (tipo === "") return; // narrowing (já coberto por validar)
+    mostrarErros(novosErros);
+    if (tipo === "" || CAMPOS.some((campo) => novosErros[campo])) return;
 
     // Monta o FormData enviado à action. O `valor_calculado` NÃO é enviado —
     // o servidor recalcula (taxa) ou copia o valor declarado.
     const fd = new FormData();
+    fd.set("empresa", empresa.id);
     if (editando) fd.set("id", despesa.id);
     fd.set("data", data);
     fd.set("tipo", tipo);
@@ -297,28 +359,34 @@ export function FormularioDespesa({
     if (mostrarDescricao) fd.set("descricao", descricao.trim());
 
     startTransition(async () => {
-      const resultado = editando
-        ? await (comoAdmin ? editarDespesaAdmin : editarDespesa)(fd)
-        : await criarDespesa(fd);
+      const resultado = await executarAcao(() =>
+        editando
+          ? (comoAdmin ? editarDespesaAdmin : editarDespesa)(fd)
+          : criarDespesa(fd),
+      );
       if (resultado.ok) {
         if (editando) {
           toast.success("Despesa atualizada.");
           onSucesso?.();
         } else {
           toast.success("Lançamento registrado com sucesso.");
+          // Antes do diálogo: fechá-lo de qualquer jeito não pode devolver o formulário
+          // preenchido, pronto para registrar a mesma despesa de novo.
+          limpar();
           setMostrarModalContinuar(true);
         }
         return;
       }
-      toast.error(resultado.error);
-      if (resultado.fieldErrors) {
-        const mapeados: Erros = {};
-        for (const [campo, msg] of Object.entries(resultado.fieldErrors)) {
-          const destinoCampo = CAMPO_SERVIDOR[campo];
-          if (destinoCampo) mapeados[destinoCampo] = msg;
-        }
-        setErros((prev) => ({ ...prev, ...mapeados }));
+
+      const doServidor: Erros = {};
+      let semCampo: string | undefined;
+      for (const [campo, msg] of Object.entries(resultado.fieldErrors ?? {})) {
+        const noFormulario = CAMPO_SERVIDOR[campo];
+        if (noFormulario) doServidor[noFormulario] = msg;
+        else semCampo ??= msg;
       }
+      avisarErro(semCampo ?? resultado.error);
+      mostrarErros(doServidor);
     });
   }
 
@@ -326,7 +394,17 @@ export function FormularioDespesa({
 
   return (
     <>
-      <form onSubmit={onSubmit} className="space-y-6">
+      {/* `noValidate`: a validação própria mostra a mensagem junto do campo. */}
+      <form onSubmit={onSubmit} noValidate className="space-y-6">
+        {mostrarEmpresa && (
+          <p className="text-sm text-muted-foreground">
+            Lançamento para{" "}
+            <strong className="font-medium wrap-anywhere text-foreground">
+              {empresa.nome}
+            </strong>
+          </p>
+        )}
+
         <div className="grid gap-2">
           <Label htmlFor="data">Data</Label>
           <Popover open={popoverAberto} onOpenChange={setPopoverAberto}>
@@ -336,18 +414,19 @@ export function FormularioDespesa({
                 variant="outline"
                 type="button"
                 className={cn(
-                  "h-11 w-full justify-start text-left font-normal border-input bg-transparent px-3 text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "h-11 w-full justify-start border-input bg-transparent px-3 text-left font-normal",
                   !data && "text-muted-foreground",
-                  erros.data && "border-destructive focus-visible:ring-destructive/20"
                 )}
                 aria-invalid={Boolean(erros.data)}
+                // O rótulo substitui o conteúdo do botão no nome acessível.
+                aria-describedby={erros.data ? "data-valor data-erro" : "data-valor"}
               >
                 <CalendarIcon className="mr-2 size-4 text-muted-foreground" />
-                {data ? (
-                  format(parseISO(data), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })
-                ) : (
-                  <span>Selecione a data</span>
-                )}
+                <span id="data-valor">
+                  {data
+                    ? format(parseISO(data), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })
+                    : "Selecione a data"}
+                </span>
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
@@ -360,22 +439,22 @@ export function FormularioDespesa({
                     setPopoverAberto(false);
                   }
                 }}
-                disabled={(date) => {
-                  const target = startOfDay(date);
-                  return isAfter(target, hoje) || isBefore(target, limiteInferior);
-                }}
+                fromDate={parseISO(dataMinima)}
+                toDate={parseISO(hoje)}
+                today={parseISO(hoje)}
+                defaultMonth={parseISO(data || hoje)}
                 initialFocus
               />
             </PopoverContent>
           </Popover>
-          {erros.data && <p className="text-sm text-destructive">{erros.data}</p>}
+          <ErroCampo campo="data" erros={erros} />
         </div>
 
         {/* 1º select: Categoria (apenas controle visual do fluxo). */}
         <div className="grid gap-2">
           <Label htmlFor="categoria">Categoria</Label>
           <Select value={categoria} onValueChange={onCategoriaChange}>
-            <SelectTrigger id="categoria" className="!h-11">
+            <SelectTrigger id="categoria" className="h-11!" {...ariaErro("categoria")}>
               <SelectValue placeholder="Selecione a categoria" />
             </SelectTrigger>
             <SelectContent>
@@ -386,21 +465,15 @@ export function FormularioDespesa({
               ))}
             </SelectContent>
           </Select>
+          <ErroCampo campo="categoria" erros={erros} />
         </div>
 
         {/* 2º select: Tipo — só aparece após escolher a categoria. */}
         {categoria !== "" && (
           <div className="grid gap-2">
             <Label htmlFor="tipo">Tipo</Label>
-            <Select
-              value={tipo}
-              onValueChange={(v) => setTipo(v as TipoDespesa)}
-            >
-              <SelectTrigger
-                id="tipo"
-                className="!h-11"
-                aria-invalid={Boolean(erros.tipo)}
-              >
+            <Select value={tipo} onValueChange={onTipoChange}>
+              <SelectTrigger id="tipo" className="h-11!" {...ariaErro("tipo")}>
                 <SelectValue placeholder="Selecione o tipo" />
               </SelectTrigger>
               <SelectContent>
@@ -411,8 +484,24 @@ export function FormularioDespesa({
                 ))}
               </SelectContent>
             </Select>
-            {erros.tipo && <p className="text-sm text-destructive">{erros.tipo}</p>}
+            <ErroCampo campo="tipo" erros={erros} />
           </div>
+        )}
+
+        {faltaCadastrarClientes && (
+          <p className="rounded-lg border border-border bg-muted p-3 text-sm">
+            Este tipo exige um cliente, e a empresa ainda não tem nenhum cadastrado.{" "}
+            {comoAdmin ? (
+              <Link
+                href="/admin/clientes"
+                className="font-medium text-primary underline underline-offset-4"
+              >
+                Cadastrar cliente
+              </Link>
+            ) : (
+              "Peça à gestão da empresa para cadastrar os clientes."
+            )}
+          </p>
         )}
 
         {/* Trajeto por CLIENTE (Moto/Carro): origem e destino são clientes. */}
@@ -427,10 +516,9 @@ export function FormularioDespesa({
                 onChange={setOrigemId}
                 placeholder="Selecione a origem"
                 invalid={Boolean(erros.origem)}
+                ariaDescribedBy={ariaErro("origem")["aria-describedby"]}
               />
-              {erros.origem && (
-                <p className="text-sm text-destructive">{erros.origem}</p>
-              )}
+              <ErroCampo campo="origem" erros={erros} />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="cliente">Cliente (destino)</Label>
@@ -441,10 +529,9 @@ export function FormularioDespesa({
                 onChange={setClienteId}
                 placeholder="Selecione o cliente"
                 invalid={Boolean(erros.cliente)}
+                ariaDescribedBy={ariaErro("cliente")["aria-describedby"]}
               />
-              {erros.cliente && (
-                <p className="text-sm text-destructive">{erros.cliente}</p>
-              )}
+              <ErroCampo campo="cliente" erros={erros} />
             </div>
           </div>
         )}
@@ -486,34 +573,34 @@ export function FormularioDespesa({
               type="number"
               inputMode="decimal"
               min="0"
+              max={VALOR_MAXIMO}
               step="0.1"
               value={km}
               onChange={(e) => setKm(e.target.value)}
               placeholder="0,0"
               className="h-11 tabular-nums"
-              aria-invalid={Boolean(erros.km)}
+              {...ariaErro("km")}
             />
-            {erros.km && <p className="text-sm text-destructive">{erros.km}</p>}
+            <ErroCampo campo="km" erros={erros} />
           </div>
         )}
 
         {/* Cliente avulso (tipos de despesa que aceitam cliente). */}
         {mostrarClienteAvulso && (
           <div className="grid gap-2">
-            <Label htmlFor="cliente-avulso">
+            <Label htmlFor="cliente">
               Cliente{clienteObrigatorio ? "" : " (opcional)"}
             </Label>
             <ClienteCombobox
-              id="cliente-avulso"
+              id="cliente"
               clientes={clientes}
               value={clienteId}
               onChange={setClienteId}
               placeholder="Selecione o cliente"
               invalid={Boolean(erros.cliente)}
+              ariaDescribedBy={ariaErro("cliente")["aria-describedby"]}
             />
-            {erros.cliente && (
-              <p className="text-sm text-destructive">{erros.cliente}</p>
-            )}
+            <ErroCampo campo="cliente" erros={erros} />
           </div>
         )}
 
@@ -526,16 +613,15 @@ export function FormularioDespesa({
               type="number"
               inputMode="decimal"
               min="0"
+              max={VALOR_MAXIMO}
               step="0.01"
               value={valorDeclarado}
               onChange={(e) => setValorDeclarado(e.target.value)}
               placeholder="0,00"
               className="h-11 tabular-nums"
-              aria-invalid={Boolean(erros.valor)}
+              {...ariaErro("valor")}
             />
-            {erros.valor && (
-              <p className="text-sm text-destructive">{erros.valor}</p>
-            )}
+            <ErroCampo campo="valor" erros={erros} />
           </div>
         )}
 
@@ -553,17 +639,15 @@ export function FormularioDespesa({
               placeholder="Detalhes adicionais (hotel, item comprado, motivo do almoço…)."
               rows={3}
               maxLength={1000}
-              aria-invalid={Boolean(erros.descricao)}
+              {...ariaErro("descricao")}
             />
-            {erros.descricao && (
-              <p className="text-sm text-destructive">{erros.descricao}</p>
-            )}
+            <ErroCampo campo="descricao" erros={erros} />
           </div>
         )}
 
         {/* Prévia do reembolso em destaque, recalculada em tempo real. */}
         {previa !== null && (
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-primary/20 bg-accent px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-primary/20 bg-accent px-5 py-4">
             <div className="flex items-center gap-2 text-sm font-medium text-accent-foreground">
               <Sparkles className="size-4" />
               {clientePermitido || mostrarValor || mostrarKm
@@ -572,7 +656,7 @@ export function FormularioDespesa({
             </div>
             <span
               aria-live="polite"
-              className="text-2xl font-extrabold tracking-tight tabular-nums text-primary"
+              className="min-w-0 text-2xl font-extrabold tracking-tight wrap-anywhere tabular-nums text-primary"
             >
               {formatarBRL(previa)}
             </span>
@@ -580,8 +664,8 @@ export function FormularioDespesa({
         )}
 
         <p className="text-xs text-muted-foreground">
-          Valor estimado. O cálculo final é refeito pelo sistema no
-          processamento — sem necessidade de anexar comprovantes.
+          Valor estimado: o sistema refaz o cálculo ao gravar. Não é preciso
+          anexar comprovantes.
         </p>
 
         <Button type="submit" className="h-11 w-full sm:w-auto" disabled={enviando}>
@@ -599,7 +683,14 @@ export function FormularioDespesa({
       </form>
 
       <AlertDialog open={mostrarModalContinuar} onOpenChange={setMostrarModalContinuar}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          // Sem gatilho para onde voltar, o foco cairia no início da página. O
+          // formulário já está limpo: recomeça pelo primeiro campo.
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            document.getElementById("data")?.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>Adicionar outra despesa?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -608,9 +699,8 @@ export function FormularioDespesa({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel
-              onClick={(e) => {
-                e.preventDefault();
-                setMostrarModalContinuar(false);
+              className="h-11 sm:h-8"
+              onClick={() => {
                 if (onSucesso) {
                   onSucesso();
                 } else {
@@ -620,13 +710,7 @@ export function FormularioDespesa({
             >
               Não, voltar
             </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault();
-                setMostrarModalContinuar(false);
-                limpar();
-              }}
-            >
+            <AlertDialogAction className="h-11 sm:h-8">
               Sim, adicionar
             </AlertDialogAction>
           </AlertDialogFooter>

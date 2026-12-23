@@ -1,10 +1,11 @@
 "use client";
 
-import { ChevronsUpDown, LogOut } from "lucide-react";
+import { useTransition } from "react";
+import { ChevronsUpDown, Loader2, LogOut } from "lucide-react";
 
 import { sair } from "@/app/actions/auth-actions";
 import { BrandMark } from "@/components/BrandMark";
-import { EmpresasMenu } from "@/components/EmpresasMenu";
+import { EmpresasMenu, useTrocarEmpresa } from "@/components/EmpresasMenu";
 import { SidebarNavLinks } from "@/components/admin/SidebarNavLinks";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -26,7 +27,9 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar";
+import { avisarErro, executarAcao } from "@/lib/acao-cliente";
 import { ROTULO_PAPEL } from "@/lib/auth/papeis";
 import { iniciais } from "@/lib/format";
 import type { Usuario } from "@/lib/types";
@@ -34,11 +37,33 @@ import type { Usuario } from "@/lib/types";
 /**
  * Casca de navegação estável (não re-renderiza ao trocar de feature).
  * `"use client"` por: estado colapsável da Sidebar, `usePathname` (nos links)
- * e o DropdownMenu de perfil.
+ * e o DropdownMenu de perfil. As transições de troca de empresa e de saída vivem aqui
+ * porque os itens do menu desmontam no clique.
  */
 export function AppSidebar({ usuario }: { usuario: Usuario }) {
+  const { setOpenMobile } = useSidebar();
+  const { trocando, trocar } = useTrocarEmpresa();
+  const [saindo, iniciarSaida] = useTransition();
+  const ocupado = trocando || saindo;
+
+  function onTrocar(id: string) {
+    // No celular o menu lateral cobre a página e sobrevive à navegação.
+    setOpenMobile(false);
+    trocar(id);
+  }
+
+  function onSair() {
+    iniciarSaida(async () => {
+      const resultado = await executarAcao(async () => {
+        await sair();
+        return { ok: true as const };
+      });
+      if (!resultado.ok) avisarErro(resultado.error);
+    });
+  }
+
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" role="complementary" aria-label="Menu lateral">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -70,9 +95,10 @@ export function AppSidebar({ usuario }: { usuario: Usuario }) {
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+              <DropdownMenuTrigger asChild disabled={ocupado}>
                 <SidebarMenuButton
                   size="lg"
+                  aria-busy={ocupado}
                   className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                 >
                   <Avatar className="size-8 rounded-lg">
@@ -88,7 +114,11 @@ export function AppSidebar({ usuario }: { usuario: Usuario }) {
                       {usuario.email}
                     </span>
                   </div>
-                  <ChevronsUpDown className="ml-auto size-4" />
+                  {ocupado ? (
+                    <Loader2 className="ml-auto size-4 animate-spin" />
+                  ) : (
+                    <ChevronsUpDown className="ml-auto size-4" />
+                  )}
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -105,20 +135,19 @@ export function AppSidebar({ usuario }: { usuario: Usuario }) {
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <EmpresasMenu organizacoes={usuario.organizacoes} />
-                {/*
-                  Logout via Server Action (`signOut` + redirect). O <form> com
-                  `action` dá progressive enhancement; `DropdownMenuItem asChild`
-                  preserva os estilos/foco do item enquanto o botão submete.
-                */}
-                <form action={sair}>
-                  <DropdownMenuItem asChild>
-                    <button type="submit" className="w-full cursor-pointer">
-                      <LogOut />
-                      Sair
-                    </button>
-                  </DropdownMenuItem>
-                </form>
+                <EmpresasMenu
+                  ativa={usuario.organizacao}
+                  organizacoes={usuario.organizacoes}
+                  trocando={trocando}
+                  onTrocar={onTrocar}
+                />
+                <DropdownMenuItem
+                  onSelect={onSair}
+                  className="min-h-11 cursor-pointer sm:min-h-8"
+                >
+                  <LogOut />
+                  Sair
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </SidebarMenuItem>

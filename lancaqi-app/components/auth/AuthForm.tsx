@@ -1,28 +1,56 @@
 "use client";
 
-import { useActionState } from "react";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { useActionState, useEffect, useRef } from "react";
+import { Loader2 } from "lucide-react";
 
 import type { AuthState } from "@/app/actions/auth-actions";
+import { Campo, idDoErro } from "@/components/auth/Campo";
+import { CampoSenha } from "@/components/auth/CampoSenha";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useRetomarTransicao } from "@/hooks/use-retomar-transicao";
+import { executarAcao } from "@/lib/acao-cliente";
 
-export interface CampoAuth {
-  nome: "nome" | "email" | "senha" | "confirmacao" | "empresa" | "convite";
+type Resposta = NonNullable<AuthState>;
+/** `vez` conta as respostas do servidor. */
+type EstadoForm = { estado: AuthState; vez: number };
+
+interface CampoTexto {
+  nome: "nome" | "email" | "empresa" | "convite";
+  tipo: "text" | "email";
   label: string;
-  tipo: "text" | "email" | "password";
   autoComplete: string;
   ajuda?: string;
+}
+
+interface CampoDeSenha {
+  nome: "senha" | "confirmacao";
+  tipo: "password";
+  label: string;
+  autoComplete: string;
+  /** Mostra as regras da senha nova, marcadas enquanto a pessoa digita. */
+  requisitos?: true;
   /** Conteúdo ao lado do rótulo (ex.: "Esqueci minha senha"). */
   extra?: React.ReactNode;
 }
 
+export interface AuthFormProps {
+  acao: (anterior: AuthState, formData: FormData) => Promise<AuthState>;
+  campos: (CampoTexto | CampoDeSenha)[];
+  botao: string;
+  enviando: string;
+  next?: string;
+  variante?: "default" | "outline";
+  /** Conta da senha nova: campo oculto para o gerenciador de senhas salvar no lugar certo. */
+  usuario?: string;
+  focarAoAbrir?: boolean;
+  aoConcluir?: (email: string) => void;
+}
+
 /**
- * Formulário das telas de autenticação e de entrada em uma empresa. Liga os campos a uma Server Action via
- * `useActionState`, então funciona antes da hidratação. A validação que vale é a
- * do servidor; `noValidate` mantém as mensagens no mesmo idioma e estilo.
+ * Formulário das telas de autenticação e de entrada em uma empresa, ligado a uma Server
+ * Action via `useActionState`. A validação que vale é a do servidor; `noValidate` mantém
+ * as mensagens no mesmo idioma e estilo. Toda resposta com erro leva o foco ao primeiro
+ * campo inválido ou, sem ele, ao alerta.
  */
 export function AuthForm({
   acao,
@@ -31,84 +59,109 @@ export function AuthForm({
   enviando,
   next,
   variante = "default",
-}: {
-  acao: (anterior: AuthState, formData: FormData) => Promise<AuthState>;
-  campos: CampoAuth[];
-  botao: string;
-  enviando: string;
-  next?: string;
-  variante?: "default" | "outline";
-}) {
-  const [estado, executar, pendente] = useActionState(acao, null);
-  useRetomarTransicao(pendente);
+  usuario,
+  focarAoAbrir,
+  aoConcluir,
+}: AuthFormProps) {
+  const form = useRef<HTMLFormElement>(null);
+  const alerta = useRef<HTMLParagraphElement>(null);
 
-  if (estado?.ok) {
-    return (
-      <div role="status" className="flex gap-3 rounded-lg bg-accent p-4 text-sm">
-        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-        <p>{estado.message}</p>
-      </div>
-    );
-  }
+  const [{ estado, vez }, executar, pendente] = useActionState(
+    async (anterior: EstadoForm, formData: FormData): Promise<EstadoForm> => {
+      const resposta: Resposta = await executarAcao(
+        () => acao(anterior.estado, formData) as Promise<Resposta>,
+      );
+      const vez = anterior.vez + 1;
+      if (resposta.ok) {
+        aoConcluir?.(resposta.email);
+        return { estado: resposta, vez };
+      }
+      // O React esvazia os campos depois de cada resposta; sem a do servidor (falha de
+      // rede), o que foi digitado volta daqui. Menos a senha.
+      const digitados = Object.fromEntries(
+        campos
+          .filter((c) => c.tipo !== "password")
+          .map((c) => [c.nome, String(formData.get(c.nome) ?? "")]),
+      );
+      return { estado: { ...resposta, valores: resposta.valores ?? digitados }, vez };
+    },
+    { estado: null, vez: 0 },
+  );
 
-  const erros = estado?.fieldErrors ?? {};
+  useEffect(() => {
+    if (!estado || estado.ok) return;
+    const invalido = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (invalido ?? alerta.current)?.focus();
+  }, [estado]);
+
+  const falha = estado?.ok === false ? estado : null;
 
   return (
-    <form action={executar} noValidate className="grid gap-4">
+    <form ref={form} action={executar} noValidate className="grid gap-4">
       {next && <input type="hidden" name="next" value={next} />}
+      {usuario && (
+        <input type="email" autoComplete="username" value={usuario} readOnly hidden />
+      )}
 
-      {estado?.error && (
+      {falha?.error && (
         <p
+          // Recriado a cada resposta: o mesmo texto de novo não seria anunciado.
+          key={vez}
+          ref={alerta}
           role="alert"
-          className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          tabIndex={-1}
+          className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive outline-none"
         >
-          {estado.error}
+          {falha.error}
         </p>
       )}
 
-      {campos.map((c) => {
-        const erro = erros[c.nome];
-        const descricaoId = `${c.nome}-descricao`;
-        const inicial =
-          c.nome === "senha" || c.nome === "confirmacao"
-            ? undefined
-            : estado?.valores?.[c.nome];
+      {campos.map((c, i) => {
+        const erro = falha?.fieldErrors?.[c.nome];
+        const autoFocus = focarAoAbrir && i === 0;
+        if (c.tipo === "password") {
+          return (
+            <CampoSenha
+              key={c.nome}
+              nome={c.nome}
+              label={c.label}
+              autoComplete={c.autoComplete}
+              extra={c.extra}
+              requisitos={c.requisitos}
+              erro={erro}
+              vez={vez}
+              autoFocus={autoFocus}
+            />
+          );
+        }
+        const idAjuda = `${c.nome}-ajuda`;
         return (
-          <div key={c.nome} className="grid gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor={c.nome}>{c.label}</Label>
-              {c.extra}
-            </div>
+          <Campo key={c.nome} id={c.nome} label={c.label} erro={erro} vez={vez}>
             <Input
               id={c.nome}
               name={c.nome}
               type={c.tipo}
               autoComplete={c.autoComplete}
-              defaultValue={inicial}
+              defaultValue={falha?.valores?.[c.nome]}
+              autoFocus={autoFocus}
               required
               className="h-11"
               aria-invalid={Boolean(erro)}
-              aria-describedby={erro || c.ajuda ? descricaoId : undefined}
+              aria-describedby={erro ? idDoErro(c.nome) : c.ajuda ? idAjuda : undefined}
             />
-            {erro ? (
-              <p id={descricaoId} className="text-sm text-destructive">
-                {erro}
+            {c.ajuda && !erro && (
+              <p id={idAjuda} className="text-xs text-muted-foreground">
+                {c.ajuda}
               </p>
-            ) : (
-              c.ajuda && (
-                <p id={descricaoId} className="text-xs text-muted-foreground">
-                  {c.ajuda}
-                </p>
-              )
             )}
-          </div>
+          </Campo>
         );
       })}
 
       <Button type="submit" variant={variante} disabled={pendente} className="h-11 w-full">
         {pendente ? (
           <>
-            <Loader2 className="size-4 animate-spin" />
+            <Loader2 className="size-4 animate-spin" aria-hidden />
             {enviando}
           </>
         ) : (

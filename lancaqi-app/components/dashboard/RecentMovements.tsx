@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  COLUNA_LARGA,
   Table,
   TableBody,
   TableCell,
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/table";
 import { formatarBRL, formatarData } from "@/lib/format";
 import type { Despesa } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export function RecentMovements({ despesas }: { despesas: Despesa[] }) {
   // Exibe pela DATA da despesa (mais nova primeiro), não pela ordem de criação
@@ -28,21 +30,24 @@ export function RecentMovements({ despesas }: { despesas: Despesa[] }) {
     <Card className="shadow-sm">
       <CardHeader>
         <CardTitle>Últimas Movimentações</CardTitle>
-        <CardDescription>Lançamentos mais recentes da quinzena</CardDescription>
+        <CardDescription>
+          Lançamentos mais recentes, de qualquer período e situação
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {despesas.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            Nenhuma despesa encontrada.
+            Nenhum lançamento ainda. Os primeiros aparecem aqui assim que alguém da
+            equipe registrar uma despesa.
           </p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Analista</TableHead>
-                <TableHead>Data</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead>Destino</TableHead>
+                <TableHead className={COLUNA_LARGA}>Data</TableHead>
+                <TableHead className={COLUNA_LARGA}>Tipo</TableHead>
+                <TableHead className={COLUNA_LARGA}>Destino</TableHead>
                 <TableHead className="text-right">Valor (R$)</TableHead>
               </TableRow>
             </TableHeader>
@@ -50,16 +55,23 @@ export function RecentMovements({ despesas }: { despesas: Despesa[] }) {
               {ordenadas.map((d) => (
                 <TableRow key={d.id}>
                   <TableCell>
-                    <AnalistaCell nome={d.usuario_nome} />
+                    <AnalistaCell nome={d.usuario_nome}>
+                      {formatarData(d.data)}
+                      <TipoBadge tipo={d.tipo} />
+                    </AnalistaCell>
                   </TableCell>
-                  <TableCell className="tabular-nums text-muted-foreground">
+                  <TableCell
+                    className={cn("text-muted-foreground tabular-nums", COLUNA_LARGA)}
+                  >
                     {formatarData(d.data)}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className={COLUNA_LARGA}>
                     <TipoBadge tipo={d.tipo} />
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {d.destino}
+                  <TableCell className={cn("text-muted-foreground", COLUNA_LARGA)}>
+                    <span className="block max-w-56 truncate" title={d.destino}>
+                      {d.destino}
+                    </span>
                   </TableCell>
                   <TableCell className="text-right tabular-nums font-medium">
                     {formatarBRL(d.valor_calculado)}

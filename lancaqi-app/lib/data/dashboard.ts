@@ -1,218 +1,49 @@
-/**
- * Agregações do Dashboard, escopadas pela QUINZENA atual.
- *
- * As somas rodam sobre as despesas do período (filtro de data server-side em
- * `getDespesas`), nunca sobre o histórico inteiro. As variações comparam a
- * quinzena atual com a anterior (não são mais hardcoded). "Analistas Ativos" é
- * derivado dos lançamentos do período (não há coluna `ativo`).
- *
- * Observação: idealmente estas agregações virariam SQL/RPC server-side; aqui
- * ainda somamos em JS sobre o conjunto já restrito pela RLS + período.
- */
-import { SEM_CLIENTE_ID } from "@/lib/clientes-fechamento";
+import "server-only";
+
+import {
+  agruparPorDia,
+  calcularKpis,
+  distribuirPorTipo,
+  resumirPorAnalista,
+  resumirPorCliente,
+} from "@/lib/agregacoes";
 import { getClientes } from "@/lib/data/clientes";
 import {
-  getDespesas,
+  contarPendentes,
+  getDespesasConsolidadas,
   getDespesasFechamento,
-  STATUS_CONSOLIDADO,
 } from "@/lib/data/despesas";
-import { categoriaDe, TODOS_TIPOS } from "@/lib/despesas-tipos";
-import { quinzenaAnterior, quinzenaAtual, type Periodo } from "@/lib/periodo";
-import type {
-  DashboardKpis,
-  Despesa,
-  DistribuicaoTipo,
-  GastoDiario,
-  ResumoFechamentoCliente,
-  ResumoFechamentoUsuario,
-} from "@/lib/types";
+import type { Periodo, RecorteFechamento } from "@/lib/periodo";
 
-/** Variação percentual entre dois valores, arredondada a 1 casa. */
-function variacaoPct(atual: number, anterior: number): number {
-  if (anterior === 0) return atual === 0 ? 0 : 100;
-  return Math.round(((atual - anterior) / anterior) * 1000) / 10;
-}
+/**
+ * Leituras compostas do dashboard e do Fechamento. Cada uma lê as despesas uma única vez
+ * e deriva o resto com `lib/agregacoes.ts`. A autorização está nas leituras de
+ * `lib/data/despesas.ts` (`requireAdmin()`).
+ */
 
-interface ResumoPeriodo {
-  totalGasto: number;
-  totalKm: number;
-  analistas: number;
-}
-
-/** Consolidação sobre um conjunto já escopado (período + status APROVADO). */
-function resumir(despesas: Despesa[]): ResumoPeriodo {
+/** KPIs e gráficos do dashboard, com a base de comparação do período. */
+export async function getDadosDashboard(periodo: Periodo, periodoAnterior: Periodo) {
+  const [atual, anterior, fila] = await Promise.all([
+    getDespesasConsolidadas(periodo),
+    getDespesasConsolidadas(periodoAnterior),
+    contarPendentes(),
+  ]);
   return {
-    totalGasto: despesas.reduce((s, d) => s + d.valor_calculado, 0),
-    totalKm: despesas.reduce((s, d) => s + d.quantidade_km, 0),
-    analistas: new Set(despesas.map((d) => d.usuario_id)).size,
+    kpis: calcularKpis(atual, anterior, fila),
+    gastosPorDia: agruparPorDia(atual),
+    distribuicao: distribuirPorTipo(atual),
   };
 }
 
-/**
- * KPIs do dashboard escopados a um `periodo`, com comparação contra o
- * `periodoAnterior` equivalente. Regra de negócio (ver `Proximos_Passos.md`):
- * gasto/KM/analistas consolidam as despesas que passaram pela aprovação
- * (`APROVADO` + `PAGO`); o card de pendências faz COUNT das `PENDENTE` (fila de
- * aprovação). Todos os filtros rodam server-side (`.in`/`.eq`).
- */
-export async function getDashboardKpis(
-  periodo: Periodo = quinzenaAtual(),
-  periodoAnterior: Periodo = quinzenaAnterior(periodo),
-): Promise<DashboardKpis> {
-  const [aprovAtual, aprovAnterior, pendAtual, pendAnterior] =
-    await Promise.all([
-      getDespesas(periodo, STATUS_CONSOLIDADO),
-      getDespesas(periodoAnterior, STATUS_CONSOLIDADO),
-      getDespesas(periodo, "PENDENTE"),
-      getDespesas(periodoAnterior, "PENDENTE"),
-    ]);
-
-  const a = resumir(aprovAtual);
-  const b = resumir(aprovAnterior);
-
-  return {
-    totalGastoQuinzena: a.totalGasto,
-    variacaoGastoPct: variacaoPct(a.totalGasto, b.totalGasto),
-    totalKm: a.totalKm,
-    variacaoKmPct: variacaoPct(a.totalKm, b.totalKm),
-    despesasPendentes: pendAtual.length,
-    variacaoPendentes: pendAtual.length - pendAnterior.length,
-    analistasAtivos: a.analistas,
-    variacaoAnalistas: a.analistas - b.analistas,
-  };
-}
-
-/**
- * Evolução diária na quinzena: despesa agregada + deslocamento detalhado por
- * tipo (Escritório/Carro/Moto). A soma dos três tipos reconstrói o total de
- * deslocamento; o gráfico escolhe mostrar o detalhe ou o agregado por dia.
- */
-export async function getGastosPorDia(
-  periodo: Periodo = quinzenaAtual(),
-): Promise<GastoDiario[]> {
-  // Gasto consolidado (APROVADO + PAGO): não inclui o que ainda aguarda
-  // decisão (PENDENTE) nem o recusado (NEGADO).
-  const despesas = await getDespesas(periodo, STATUS_CONSOLIDADO);
-
-  const porDia = new Map<string, GastoDiario>();
-  for (const d of despesas) {
-    const atual = porDia.get(d.data) ?? {
-      data: d.data,
-      ESCRITORIO: 0,
-      CARRO: 0,
-      MOTO: 0,
-      DESPESA: 0,
-    };
-    if (categoriaDe(d.tipo) === "DESPESA") {
-      atual.DESPESA += d.valor_calculado;
-    } else {
-      // Deslocamento: o tipo é sempre ESCRITORIO | CARRO | MOTO (chaves do dia).
-      atual[d.tipo as "ESCRITORIO" | "CARRO" | "MOTO"] += d.valor_calculado;
-    }
-    porDia.set(d.data, atual);
-  }
-
-  return [...porDia.values()].sort((a, b) => a.data.localeCompare(b.data));
-}
-
-/**
- * Distribuição agregada por tipo na quinzena. Considera TODOS os tipos e omite
- * os sem valor no período (donut sem fatias vazias).
- */
-export async function getDistribuicaoPorTipo(
-  periodo: Periodo = quinzenaAtual(),
-): Promise<DistribuicaoTipo[]> {
-  // Mesma base consolidada (APROVADO + PAGO) do card "Total Gasto" e do diário.
-  const despesas = await getDespesas(periodo, STATUS_CONSOLIDADO);
-  return TODOS_TIPOS.map((tipo) => ({
-    tipo,
-    valor: despesas
-      .filter((d) => d.tipo === tipo)
-      .reduce((soma, d) => soma + d.valor_calculado, 0),
-  })).filter((d) => d.valor > 0);
-}
-
-/**
- * Resumo por analista do período. Soma **somente** o que passou pelo gate de
- * aprovação: APROVADAS (fila de pagamento) e, com `incluirPagas`, também as já
- * quitadas — recorte da consulta à quinzena anterior. PENDENTE/NEGADO nunca
- * entram no total, mesmo depois de a quinzena virar.
- */
-export async function getResumoFechamento(
-  periodo?: Periodo,
-  opts: { incluirPagas?: boolean } = {},
-): Promise<ResumoFechamentoUsuario[]> {
-  const despesas = await getDespesasFechamento(periodo, opts);
-
-  const porUsuario = new Map<string, ResumoFechamentoUsuario>();
-  for (const d of despesas) {
-    const atual = porUsuario.get(d.usuario_id) ?? {
-      usuario_id: d.usuario_id,
-      usuario_nome: d.usuario_nome,
-      totalKm: 0,
-      totalPendente: 0,
-      quantidadeLancamentos: 0,
-    };
-    atual.totalKm += d.quantidade_km;
-    atual.totalPendente += d.valor_calculado;
-    atual.quantidadeLancamentos += 1;
-    porUsuario.set(d.usuario_id, atual);
-  }
-
-  return [...porUsuario.values()].sort(
-    (a, b) => b.totalPendente - a.totalPendente,
-  );
-}
-
-// A constante vive em módulo neutro (sem deps de servidor) para
-// poder ser importada também por componentes cliente. Reexporta-se daqui por
-// compatibilidade com quem já importava de dashboard.
-export { SEM_CLIENTE_ID };
-
-/**
- * Resumo do fechamento agrupado por CLIENTE de destino, sobre a mesma base
- * aprovada de `getResumoFechamento`. O nome vem do cadastro
- * de clientes; um `cliente_id` órfão cai em "Cliente removido". As despesas sem
- * cliente vinculado somam numa linha "Sem cliente" (`SEM_CLIENTE_ID`), sempre
- * ao final, para o resumo fechar o total do período.
- */
-export async function getResumoFechamentoPorCliente(
-  periodo?: Periodo,
-  opts: { incluirPagas?: boolean } = {},
-): Promise<ResumoFechamentoCliente[]> {
+/** Linhas do Fechamento e os dois resumos, todos da mesma leitura. */
+export async function getFechamento(recorte: RecorteFechamento) {
   const [despesas, clientes] = await Promise.all([
-    getDespesasFechamento(periodo, opts),
+    getDespesasFechamento(recorte.periodo, { incluirPagas: recorte.incluirPagas }),
     getClientes(),
   ]);
-
-  const clientePorId = new Map(clientes.map((c) => [c.id, c]));
-
-  const porCliente = new Map<string, ResumoFechamentoCliente>();
-  for (const d of despesas) {
-    const chave = d.cliente_id ?? SEM_CLIENTE_ID;
-    const cliente = d.cliente_id ? clientePorId.get(d.cliente_id) : undefined;
-    const cliente_nome = d.cliente_id
-      ? (cliente?.nome ?? "Cliente removido")
-      : "Sem cliente";
-    const atual = porCliente.get(chave) ?? {
-      cliente_id: chave,
-      cliente_nome,
-      totalKm: 0,
-      totalPendente: 0,
-      quantidadeLancamentos: 0,
-      interno: cliente?.interno ?? false,
-    };
-    atual.totalKm += d.quantidade_km;
-    atual.totalPendente += d.valor_calculado;
-    atual.quantidadeLancamentos += 1;
-    porCliente.set(chave, atual);
-  }
-
-  // Clientes por valor decrescente; "Sem cliente" fica sempre por último.
-  // Clientes internos (`clientes.interno`) vêm marcados para que a UI possa ocultá-los opcionalmente.
-  return [...porCliente.values()].sort((a, b) => {
-    if (a.cliente_id === SEM_CLIENTE_ID) return 1;
-    if (b.cliente_id === SEM_CLIENTE_ID) return -1;
-    return b.totalPendente - a.totalPendente;
-  });
+  return {
+    despesas,
+    porAnalista: resumirPorAnalista(despesas),
+    porCliente: resumirPorCliente(despesas, clientes),
+  };
 }

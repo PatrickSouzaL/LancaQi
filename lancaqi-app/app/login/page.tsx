@@ -5,10 +5,11 @@ import { entrarComSenha } from "@/app/actions/auth-actions";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { AuthShell, DivisorOu } from "@/components/auth/AuthShell";
 import { OAuthButtons } from "@/components/auth/OAuthButtons";
+import { rotaComConvite } from "@/lib/auth/destino";
 import { mensagemErroLogin } from "@/lib/auth/mensagens";
 import { caminhoDeConvite } from "@/lib/convites";
 
-export const metadata: Metadata = { title: "Entrar — LançaQi" };
+export const metadata: Metadata = { title: "Entrar" };
 
 /** Search param pode vir repetido (array): só a forma simples interessa. */
 const unico = (v?: string | string[]) => (typeof v === "string" ? v : undefined);
@@ -39,8 +40,8 @@ export default async function LoginPage({
         <p>
           Ainda não tem conta?{" "}
           <Link
-            href={convite ? `/cadastro?redirectTo=${encodeURIComponent(convite)}` : "/cadastro"}
-            className="font-medium text-primary hover:underline"
+            href={rotaComConvite("/cadastro", convite)}
+            className="font-medium text-primary underline underline-offset-4"
           >
             Criar conta
           </Link>
@@ -71,8 +72,8 @@ export default async function LoginPage({
             autoComplete: "current-password",
             extra: (
               <Link
-                href="/esqueci-senha"
-                className="text-xs text-primary hover:underline"
+                href={rotaComConvite("/esqueci-senha", convite)}
+                className="py-1 text-xs text-primary underline underline-offset-4"
               >
                 Esqueci minha senha
               </Link>

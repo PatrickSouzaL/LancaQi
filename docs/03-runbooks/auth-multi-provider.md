@@ -2,7 +2,7 @@
 title: "Runbook: autenticação multi-provedor"
 type: runbook
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, runbook, auth, supabase, hitl]
 ---
 
@@ -107,6 +107,9 @@ acrescente a entrada restrita `http://localhost:3000/auth/callback?next=*`.
 - [ ] **Minimum password length**: 12
 - [ ] **Password requirements**: minúsculas, maiúsculas, números e símbolos
 - [ ] **Leaked password protection**: ligar, se o plano permitir (Pro ou superior)
+- [ ] **Secure password change**: avaliar. Exige login recente para trocar a senha, também para quem usa a API direto
+
+A regra de senha do app fica em `lib/auth/senha.ts`. Mudou lá, mude aqui.
 
 ### SMTP próprio
 
@@ -141,12 +144,16 @@ No plano gratuito, projetos criados a partir de 3 de junho de 2026 só editam te
 <p>Se não foi você, ignore esta mensagem. Sua senha continua a mesma.</p>
 ```
 
-A rota `/auth/confirm` só responde em produção após o deploy do passo 7.
+Abrir o link não confirma nada: a página mostra um botão, e só ele usa o token. Um verificador de e-mail que abra o endereço não
+o invalida.
 
 ### Rate limits
 
 - [ ] Com SMTP próprio, o limite de e-mails vai a 30 por hora; ajuste ao volume esperado
-- [ ] Manter os demais nos valores padrão
+- [ ] Rever os de login, verificação e renovação de sessão. São por IP, e o Supabase vê o IP da hospedagem, não o de cada pessoa:
+      a cota padrão é dividida por todos
+- [ ] Avaliar **CAPTCHA** em Attack Protection. Exige mudança no app para enviar o `captchaToken`
+- [ ] O app espera 60 segundos entre reenvios. Mantenha o intervalo mínimo por usuário do SMTP em até 60
 
 ## 5. Variáveis na Vercel
 
