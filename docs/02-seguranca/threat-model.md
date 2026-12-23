@@ -112,10 +112,12 @@ para divulgá-lo.
 
 **Controle:** `WITH CHECK` fixa `PENDENTE` e campos de decisão nulos; o trigger `despesas_integridade` recalcula o valor,
 trava dono e conteúdo já decidido, valida as transições e carimba autor e horário da decisão. A trilha só aceita registro
-assinado pelo próprio gestor. Vale também para o gestor. Pelo app, a aprovação ainda exige que o valor seja o que estava na tela.
+assinado pelo próprio gestor. Vale também para o gestor. Pelo app, a aprovação ainda exige que o valor e a data
+sejam os que estavam na tela.
 
 **Aberto, só pela API:** um gestor pode trocar o `cliente_id` de uma despesa decidida, e um analista pode lançar com data fora dos
-limites. A despesa ainda passa pela aprovação. Correção do primeiro em [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]].
+limites. A despesa ainda passa pela aprovação. Pelo app, tipo, cliente e textos editados
+enquanto o gestor lê a fila não são conferidos; isso pede uma coluna de versão ([[00-orquestracao/BACKLOG|backlog]]). Correção do primeiro em [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]].
 
 **Atenção:** a regra de valor existe em `lib/calculo.ts` e no trigger. Mudou em um, mude no outro.
 
@@ -133,7 +135,8 @@ registro. Se o registro de uma decisão falhar, o app tenta de novo e avisa o ge
 
 **Vetor:** origem ou destino iniciado por `=`, `+`, `-` ou `@` é interpretado como fórmula ao abrir o CSV.
 
-**Controle:** `escaparCampoCsv()` prefixa esses valores com apóstrofo. No XLSX, os textos são gravados como texto, nunca como
+**Controle:** `escaparCampoCsv()` prefixa esses valores com apóstrofo e põe aspas em todo texto com vírgula, separador do
+Excel em inglês. No XLSX, os textos são gravados como texto, nunca como
 fórmula.
 
 ## T9: Vazamento entre empresas (CWE-639)
@@ -206,6 +209,7 @@ login pode esgotar a cota de todos.
 - Exports verificam o papel na empresa ativa e respondem com `Cache-Control: no-store`.
 - `.gitignore` cobre `.env*`, chaves, planilhas e dumps.
 
-- CI com permissão só de leitura, actions fixadas por SHA, testes de RLS, `npm audit` e varredura de segredos.
+- CI com permissão só de leitura, actions fixadas por SHA, testes de RLS, `npm audit` e varredura de segredos nos
+  arquivos e em cada commit novo.
 
 Oportunidades: [[00-orquestracao/BACKLOG|Backlog]].

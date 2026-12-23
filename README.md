@@ -49,7 +49,7 @@ flowchart LR
 
 **Página inicial**
 - Prévia interativa e calculadora de KM que usam o cálculo real do app
-- Funciona sem JavaScript, com teclado e com movimento reduzido
+- Legível sem JavaScript, navegável por teclado e com movimento reduzido
 
 **Acesso**
 - Login com Google, GitHub, e-mail e senha, e Microsoft sob feature flag

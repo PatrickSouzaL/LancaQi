@@ -2,7 +2,7 @@
 title: Estado do projeto
 type: estado
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, orquestracao, estado]
 ---
 
@@ -103,3 +103,35 @@ O prompt da Fase 2 está em `next-step.md`, na raiz do repositório.
 
 - Isolamento por `organizacao_id` com RLS, empresa ativa no vínculo e convite preso ao e-mail:
   [[01-arquitetura/adrs/ADR-003-multi-tenant|ADR-003]].
+
+---
+
+## 2026-12-23: auditoria, landing page, testes e CI
+
+**Onde estamos**
+
+- Landing page pública em `/`, com retorno do OAuth preservado. CSP com nonce e cabeçalhos endurecidos.
+- Testes de unidade, de banco e de HTTP; CI no GitHub Actions a cada push e pull request.
+- Aprovação condicionada ao valor e à data que o gestor viu. Listas longas desenhadas em partes.
+- As cinco migrations multi-tenant estão em produção. O código não depende de nada fora delas.
+
+**Para onde vamos**
+
+1. Trilha gravada pelo banco: [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]], com SQL e testes prontos.
+2. Testes de navegador no repositório. Hoje os roteiros não são versionados.
+
+O prompt da próxima sessão está em `next-step.md`, na raiz do repositório.
+
+**O que bloqueia**
+
+- O ADR-004 depende de aprovação e de aplicar o SQL em produção (HITL-003).
+- Abrir o cadastro por e-mail depende de *Confirm email* e SMTP próprio (HITL-001).
+
+**Não verificado**
+
+- Supabase real: provedores OAuth, entrega de e-mail e limites de requisição.
+- Leitor de tela real. Foco, nomes acessíveis e contraste foram conferidos por ferramenta.
+
+**Decisões**
+
+- Pagamento e exclusão na trilha pelo banco, ainda não aplicado: [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]].

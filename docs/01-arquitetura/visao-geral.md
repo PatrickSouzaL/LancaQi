@@ -78,11 +78,11 @@ Um gestor pode abrir `/analista/*`; um analista em `/admin/*` volta para `/anali
 
 ## Escrita
 
-Server Actions em `app/actions/*`. Todas validam com Zod antes de gravar, com exceção de `sair`, que não
-recebe entrada. As transições de status filtram pelo estado de origem, o que evita decisão dupla.
+Server Actions em `app/actions/*`. Toda entrada é validada antes de gravar: Zod nos formulários e
+`tokenValido()` nos convites. As transições de status filtram pelo estado de origem, o que evita decisão dupla.
 `valor_calculado` nunca é lido do formulário. Empresa, equipe e convite mudam só por funções do banco.
 
-- **Aprovação condicionada:** só vale se o valor ainda for o que o gestor viu na tela.
+- **Aprovação condicionada:** só vale se o valor e a data ainda forem os que o gestor viu na tela.
 - **Lotes:** até 5000 itens, em blocos sequenciais. Um lote não é uma transação: falha no meio devolve o que já foi gravado.
 - **No cliente:** `executarAcao()` transforma queda de rede em mensagem, sem derrubar a página nem apagar o formulário.
 
@@ -102,9 +102,12 @@ O Zod não vai para o navegador: `lib/datas.ts` e `lib/auth/senha.ts` guardam, s
 
 ## Interface
 
-- **Tabelas:** respondem à largura do próprio contêiner, não à da tela. Colunas que não cabem somem, e o dado delas passa para
-  baixo do nome (`components/ui/table.tsx`). Nenhuma tela rola para o lado a partir de 360 px.
-- **Gráficos:** `--chart-1` a `--chart-8`, uma cor fixa por série. Os tipos menos comuns dividem a neutra, "Demais tipos", e a
+- **Tabelas:** colunas que não cabem somem, e o dado delas passa para baixo do nome. As de despesa da gestão respondem à largura
+  do próprio contêiner (`components/ui/table.tsx`); as demais, à da tela. Nenhuma tela rola para o lado a partir de 360 px.
+- **Listas longas:** 100 linhas por vez (`components/LinhasVisiveis.tsx`). Totais, filtros, ordenação e seleção valem para a lista
+  inteira. Com 2370 despesas, desenhar tudo dava 23 MB de HTML e 4 s por tecla na auditoria.
+- **Foco:** se a linha some depois da ação, o foco vai para o `h1` (`components/FocoNoTitulo.tsx`).
+- **Gráficos:** `--chart-1` a `--chart-8`, uma cor fixa por tipo ou soma. Os tipos menos comuns dividem a neutra, "Demais tipos", e a
   legenda traz nome, valor e percentual.
 
 ## Qualidade
@@ -120,7 +123,8 @@ A CI (`.github/workflows/ci.yml`) roda as três com lint, tipos e build, mais `n
 ## Limitações conhecidas
 
 - Não há teste automatizado de navegador nem contra um Supabase real.
-- Agregações do dashboard somam em JavaScript, não em SQL. Conferido com 2300 despesas em uma quinzena.
+- Agregações do dashboard somam em JavaScript, não em SQL. Medido em máquina local com 2313 despesas em uma quinzena: totais
+  iguais aos do banco, com resposta do dashboard e do fechamento em menos de 1 s.
 - A trilha é gravada pela aplicação, fora da transação. Proposta: [[01-arquitetura/adrs/ADR-004-trilha-no-banco|ADR-004]].
 - Riscos: [[02-seguranca/threat-model|Threat model]].
 

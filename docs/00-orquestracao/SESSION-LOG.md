@@ -2,13 +2,40 @@
 title: Registro de sessões
 type: estado
 status: ativo
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [lancaqi, orquestracao, log]
 ---
 
 # Registro de sessões
 
 Uma entrada por sessão, a mais recente no topo.
+
+## 2026-12-23: auditoria, landing page, testes e CI
+
+**Entregue:** landing page em `/`; CSP com nonce; testes de unidade e de HTTP; CI; ADR-004 (proposta); imagens do README; e uma
+revisão completa do que foi escrito, com as correções abaixo.
+
+**Corrigido na revisão**
+
+- A 1280 px de largura, os botões Aprovar e Negar ficavam fora da área visível da tabela.
+- Digitar `1.500` em um campo de valor virava R$ 1,50. Agora é recusado, com explicação.
+- A aprovação não percebia mudança de data feita pelo analista, e a data decide a quinzena do pagamento.
+- O foco ia para o `body` quando a linha sumia após aprovar, negar, excluir ou limpar filtros.
+- Com 2370 despesas, a auditoria tinha 23 MB de HTML e levava 4 s por tecla. Agora são 2,3 MB e menos de 0,2 s.
+- "Selecionar todas" mostrava o mesmo sinal com parte ou com todas as linhas marcadas.
+- No CSV, um texto com vírgula podia virar fórmula ao abrir no Excel em inglês.
+- A checagem de higiene só olhava a versão final dos arquivos: um segredo incluído e apagado em seguida passava.
+
+**Descobertas**
+
+- `useRetomarTransicao` deixou de ser necessário na versão atual do Next e foi removido.
+- De 95 defeitos plantados em `lib/`, os testes não viam 55. Agora não veem 5: dois sem efeito e três cobertos por outra camada.
+
+**Validação:** lint, typecheck e build sem erros; 67 testes de unidade, 27 de banco e 6 de HTTP. Fluxos de gestão, autenticação,
+analista e landing no navegador, contra PostgreSQL e PostgREST reais com 2300 despesas em uma quinzena, Auth simulado e roteiro
+não versionado.
+
+**Não validado:** Supabase real, provedores OAuth, envio de e-mail e leitor de tela.
 
 ## 2026-12-22: Fase 2.5, multi-tenant
 

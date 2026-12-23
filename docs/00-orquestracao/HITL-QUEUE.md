@@ -46,7 +46,7 @@ O repositório não enxerga os painéis: marque cada passo do runbook depois de 
 - [ ] Supabase → Rate Limits: rever login, verificação e renovação, que são compartilhados por todos (T13)
 - [ ] Supabase: avaliar CAPTCHA e *Secure password change*
 - [ ] Vercel → Domains: redirecionar domínios alternativos para o canônico
-- [ ] Vercel → Functions: conferir o tempo máximo. Aprovar 5000 despesas de uma vez faz cerca de 126 requisições em sequência
+- [ ] Vercel → Functions: conferir o tempo máximo. Aprovar 5000 despesas de uma vez faz cerca de 154 requisições em sequência
 - [ ] GitHub → Branches: exigir a CI verde para merge em `main`
 
 ## Concluídos

@@ -115,7 +115,8 @@ Todos usam `responderExport()`, de `lib/exportacao.ts`, e exigem `empresa`, o id
 - `components/ui/*`: primitivas shadcn/ui.
 - `components/landing/*`: seções da landing; dados fictícios em `dados.ts`. Ver [[01-arquitetura/adrs/ADR-002-landing-page-rotas|ADR-002]].
 - `components/EmpresasMenu.tsx`: troca de empresa. `components/EmpresaAtiva.tsx`: empresa em que a tela foi montada.
-- `components/ConfirmarAcaoButton.tsx`: ação com confirmação.
+- `components/ConfirmarAcaoButton.tsx`: ação com confirmação. `components/FocoNoTitulo.tsx`: foco quando a linha some.
+- `components/LinhasVisiveis.tsx`: listas longas, 100 linhas por vez.
 - `components/admin/*`, `components/analista/*`, `components/dashboard/*`: componentes por área.
 - `app/globals.css`: tokens de design. `app/shadcn.css`: variantes e utilitários do shadcn/ui.
 - `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx`: falhas e página inexistente.

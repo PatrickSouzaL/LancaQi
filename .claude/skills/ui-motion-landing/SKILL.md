@@ -51,7 +51,7 @@ components/landing/*.tsx        Hero, Fluxo, Recursos, Perfis, Confianca, Rodape
 
 ## Telas do app
 
-- Tabelas usam `COLUNA_LARGA`, `COLUNA_EXTRA` e `CelulaPrincipal`: a coluna some conforme a largura do contêiner, e o
+- Tabelas usam `COLUNA_LARGA`, `COLUNA_MEDIA`, `COLUNA_EXTRA` e `CelulaPrincipal`: a coluna some conforme a largura do contêiner, e o
   dado dela passa para baixo do nome. Nenhuma tela rola para o lado em 360 px.
 - Alvo de toque de 44 px no celular; `focus-visible:ring-ring/75`; nenhum significado só por cor.
 

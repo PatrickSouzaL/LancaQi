@@ -1,118 +1,100 @@
-[MODO AI-FIRST — ESFORÇO MÁXIMO & AUTONOMIA TOTAL | EVOLUÇÃO NÍVEL MERCADO + LANDING PAGE + AUDITORIA COMPLETA + PUSH AUTORIZADO]
+# Próximo passo
 
-Você tem autonomia técnica total para transformar o **LançaQi** (`lancaqi-app/`) em um produto SaaS multi-tenant refinado, pronto para vitrine de mercado. Trabalhe pelo máximo de tempo necessário encadeando todas as trilhas abaixo, tomando decisões técnicas sólidas, corrigindo qualquer erro que encontrar, validando tudo automaticamente e fazendo o `git push` ao final.
+Abra uma sessão nova do Claude Code e peça para seguir a seção 4.
 
-incremento durante a refatoração e adição lembre-se de remover arquivos que não são importantes, obsoletos e atualizar a documentação principal e também o readme, para de fato ser um exemplo de desenvolvimento para ser apresentavel
+## 1. Contexto atual
 
-### REGRAS INVIOLÁVEIS DESTA EXECUÇÃO
-1. **Autonomia 100% AI-First:** NÃO pare para pedir micro-aprovações, NÃO peça para eu rodar comandos no PowerShell/terminal e NÃO deixe pendências locais por fazer. Execute tudo localmente até passar 100% nas validações.
-2. **ZERO `Co-Authored-By` (Regra Absoluta):** NENHUM commit, mensagem ou PR pode conter `Co-Authored-By`, `Signed-off-by` de IA ou qualquer atribuição de ferramenta/modelo.
-3. **Trava de Zero-Downtime em Produção (Crítica):** O Supabase de produção já está rodando com as 5 migrations (`20261113000000` até `20261222130000`). Portanto, **NÃO** publique código de aplicação que dependa de qualquer nova tabela, coluna, policy ou RPC que ainda não exista nessas 5 migrations. Se você identificar melhorias úteis de banco (ex.: registrar `marcarLotePago` na trilha ou soft-delete de despesa preservando `despesas_aprovacoes`), registre a proposta pronta em `docs/00-orquestracao/BACKLOG.md` e `HITL-QUEUE.md` sem quebrar a compatibilidade do app atual com o banco em produção.
-4. **Zero Segredos & Zero Dados Corporativos:** Nunca leia/exponha `.env*`, tokens, IDs privados, caminhos absolutos locais (`C:\Users\...`) ou nomes/dados reais de empresa. Todos os exemplos e previews visuais devem usar dados 100% fictícios.
-5. **Commit Atômico por Trilha + Push Autorizado:** Faça commits limpos e atômicos ao fim de cada trilha concluída. Ao final da Trilha 6 (com todos os portões verdes), execute o `git push` da branch atual (NUNCA use `--force` em `main`).
+- **Produto:** SaaS multi-tenant de reembolso com landing page pública, lançamento, aprovação, auditoria e fechamento quinzenal
+  com exports em CSV, XLSX e PDF.
+- **Última entrega (2026-12-23):** auditoria completa, landing page, CSP com nonce, testes, CI e uma revisão final com oito
+  correções. Detalhes no topo de `docs/00-orquestracao/SESSION-LOG.md`.
+- **Validação:** lint, tipos e build limpos; 67 testes de unidade, 27 de banco e 6 de HTTP. A CI roda tudo a cada push.
+- **Branch:** `main`, publicada. **Banco de produção:** as cinco migrations multi-tenant (`20261222120000` a `20261222130000`)
+  estão aplicadas. O código não usa nada fora delas.
+- **Fora do repositório:** o que falta nos portais está em `docs/00-orquestracao/HITL-QUEUE.md`.
 
----
+## 2. Novas ideias e oportunidades de evolução
 
-### TRILHA 1 — GOVERNANÇA ZERO `Co-Authored-By` & LIMPEZA INICIAL
-1. Configure `.claude/settings.json` (versionado) desativando permanentemente qualquer atribuição automática em commits/PRs (`"includeCoAuthoredBy": false` e `"attribution": { "commit": "", "pr": "" }`).
-2. Grave a proibição permanente de `Co-Authored-By` em `CLAUDE.md`, `AGENTS.md` e `.claude/agents/orchestrator.md`.
-3. Audite o histórico local ainda não enviado (`@{u}..HEAD` ou commits da branch atual fora de `main`). Se algum commit não enviado tiver `Co-Authored-By`, limpe localmente antes do push. Se houver commits antigos já publicados na `main` com o trailer, NÃO reescreva a `main` — apenas reporte a contagem no resumo final.
-4. Verifique se há arquivos untracked indevidos (como `pnpm-lock.yaml` / `pnpm-workspace.yaml`) e garanta que não entrem em nenhum commit.
+Impacto: **A** muda dinheiro, segurança ou adoção; **M** melhora o uso; **B** acabamento. Lista completa em
+`docs/00-orquestracao/BACKLOG.md`.
 
----
+### 100% autônomo local
 
-### TRILHA 2 — AUDITORIA PROATIVA FULL-STACK (BUG HUNT, UX, AUTH & APPSEC)
-Antes de construir código novo, faça uma auditoria real e profunda em `lancaqi-app/app/`, `components/`, `lib/` e `next.config.ts`, corrigindo tudo o que for factível sem quebrar o schema atual do banco:
+| Ideia | Área | Impacto |
+| --- | --- | --- |
+| Testes de navegador versionados, com PostgreSQL, PostgREST e Auth simulado, na CI | Qualidade | A |
+| Paginar a auditoria no servidor: hoje baixa 2,3 MB com 2370 despesas | Performance | M |
+| Avisar sobre CNPJ inválido e cliente com nome repetido | UX | M |
+| `supabase/config.toml` e seed fictício para ambiente local | Arquitetura | M |
+| Migrar para `react-day-picker` 9 e remover `legacy-peer-deps` | Arquitetura | B |
 
-1. **Revisão ponta a ponta de Autenticação (E-mail/Senha + Google + GitHub):**
-   - Revise `/login`, `/cadastro`, `/esqueci-senha`, `/redefinir-senha`, `/auth/confirm`, `/auth/callback`, `/onboarding` e `/convite/[token]`.
-   - Garanta UX excelente na criação de conta com e-mail/senha: indicador claro e em tempo real dos requisitos de senha (12+ chars, maiúscula, minúscula, número, símbolo), toggle de visibilidade de senha acessível, feedback claro pós-cadastro instruindo a confirmar o e-mail, tratamento impecável de erros e `useRetomarTransicao` nos formulários suscetíveis ao bug do Next 16.
-   - Preserve intactos todos os controles do Threat Model (`T1` Open Redirect, `T3` `Confirm email` obrigatório com descarte de sessão se desligado, `T4` anti-enumeração, `T10` convites).
-2. **Caça a Bugs e Edge Cases de Domínio e UI:**
-   - Audite `lib/periodo.ts`, `lib/calculo.ts`, `lib/dashboard.ts` / `lib/data/*`, `app/actions/*`, `lib/csv.ts`, `lib/xlsx.ts`, `lib/pdf.ts` em busca de: bugs de fuso horário em datas de quinzena, divisão por zero ou `NaN` em KPIs/gráficos com zero despesas, duplo clique/race condition em botões de submit, vazamento de stack/erro cru do banco, ausência de filtro explícito por `organizacao_id` na DAL/actions, e inconsistências ao trocar de empresa pelo `EmpresasMenu`.
-   - Audite a qualidade visual e responsividade (mobile + desktop) de `/login`, `/cadastro`, `/onboarding`, `/convite/[token]`, `/admin/*` e `/analista/*`: melhore *empty states*, estados de carregamento (`loading.tsx`), hierarquia visual, contraste, foco de teclado (`focus-visible`) e tratamento em `error.tsx` / `not-found.tsx`.
-3. **Hardening de Headers & CSP:**
-   - Audite `next.config.ts` e `proxy.ts`. Endureça os cabeçalhos de segurança (`Strict-Transport-Security`, `Referrer-Policy`, `X-Content-Type-Options`, `Permissions-Policy`, `Content-Security-Policy`) até o nível máximo que funcione 100% em produção sem quebrar Next.js 16, Tailwind v4, Recharts ou hidratação (valide no build real!).
-   - Rode `npm audit` em `lancaqi-app/` e corrija vulnerabilidades de dependências que não introduzam breaking changes.
+### Depende de migration ou ação externa (HITL)
 
----
+| Ideia | Área | Impacto | Depende de |
+| --- | --- | --- | --- |
+| Trilha gravada pelo banco, com pagamento e exclusão. SQL pronto no ADR-004 | Banco | A | Migration (HITL-003) |
+| Anexar comprovante à despesa | Produto | A | Migration e Storage |
+| E-mail ao analista quando a despesa for decidida ou paga | Produto | A | Migration e SMTP |
+| CAPTCHA em login, cadastro e recuperação | Segurança | A | Chave de portal |
+| `atualizado_em`, para recusar decisão sobre versão antiga | Banco | M | Migration |
+| Segundo fator para proprietário e administrador | Segurança | M | Ativação no painel |
 
-### TRILHA 3 — LANDING PAGE NÍVEL MERCADO EM `/` (`ADR-002`)
-Construa a nova página inicial pública em `lancaqi-app/app/page.tsx` + `components/landing/*` seguindo `ADR-002` e `.claude/skills/ui-motion-landing/SKILL.md` com nível visual de SaaS comercial real:
+## 3. Próximo passo recomendado
 
-1. **Roteamento & Proteção:**
-   - **Fallback OAuth obrigatório:** se `/` receber `?code=`, redirecione imediatamente para `/auth/callback` preservando os parâmetros relevantes.
-   - **Sessão inteligente (sem redirect forçado):** leia `getSessao()` no Server Component raiz. Visitante vê **"Entrar"** (`/login`) e **"Criar conta"** (`/cadastro`); usuário autenticado vê **"Acessar painel"** apontando para o destino correto (`/admin/dashboard`, `/analista/dashboard` ou `/onboarding`).
-   - Todas as rotas protegidas (`/admin/*`, `/analista/*`, `/onboarding`, `/convite/*`) permanecem blindadas.
-2. **Design System, Motion & Arquitetura de Performance:**
-   - Mantenha a identidade visual real do LançaQi (`globals.css`, Tailwind v4, `shadcn/ui radix-nova`, fonte Geist) — estética sóbria, limpa, de alta confiança financeira (sem clichês genéricos de gradientes neon exagerados).
-   - Instale `motion` (compatível com React 19, respeitando `.npmrc` dentro de `lancaqi-app/`) encapsulado em `<MotionConfig reducedMotion="user">`.
-   - Shell da página 100% **Server Component**; isole `"use client"` apenas nos blocos animados/interativos. Anime apenas `transform` e `opacity` (GPU-only, 60fps).
-3. **Seções de Alto Valor (dados 100% fictícios):**
-   - **Navbar fixa com backdrop-blur sutil no scroll:** `BrandMark`, links de navegação suaves (*Recursos*, *Como funciona*, *Perfis*, *Segurança*) e CTAs dinâmicos (com menu mobile funcional).
-   - **Hero Section:** proposta de valor cristalina (gestão multi-tenant de reembolsos corporativos, deslocamentos por KM e fechamento quinzenal), CTAs claros e uma **prévia visual rica/interativa construída em UI real** (mini-dashboard com KPIs, status de aprovação e resumo da quinzena usando dados fictícios) com entrada escalonada suave.
-   - **Fluxo Ponta a Ponta (Scroll Reveal em 4 etapas):** *Crie sua empresa em segundos* → *Convide analistas e gestores por link seguro* → *Lance despesas e deslocamentos com cálculo automático* → *Aprove em lote e exporte fechamentos em CSV, XLSX e PDF*.
-   - **Bento Grid de Recursos:** cálculo automático de KM (carro, moto e fixo), trilha de auditoria de decisões, multi-tenant isolado por empresa com RLS no PostgreSQL e exportação pronta para o financeiro.
-   - **Comparativo Interativo de Perfis (Analista vs. Gestor):** alternância fluida exibindo o painel, permissões e ganhos de cada papel dentro da empresa.
-   - **Bloco de Confiança & Arquitetura (enxuto, foco em valor):** isolamento por empresa, validação server-side de valores, convites de uso único e trilha de auditoria.
-   - **CTA Final + Footer limpo:** conversão direta para `/cadastro` e `/login`.
-4. **SEO Técnico, Acessibilidade e Acabamento de Mercado:**
-   - Complete `metadata` em `app/layout.tsx` e `app/page.tsx` (`title` template, `description`, `openGraph`, `twitter`, `metadataBase` via `NEXT_PUBLIC_SITE_URL` com fallback seguro).
-   - Crie `app/robots.ts` (bloqueando indexação de `/admin`, `/analista`, `/onboarding`, `/convite`, `/auth`), `app/sitemap.ts` (rotas públicas) e ícone/OpenGraph limpos (`opengraph-image.tsx` ou equivalente leve se estável no build).
-   - Garanta responsividade total (360px a 1440px+, zero overflow horizontal) e navegação completa por teclado.
+**Testes de navegador versionados.** Os defeitos mais sérios da última revisão só apareceram no navegador: botões de decisão fora da
+tela a 1280 px, foco perdido e valor lido mil vezes menor. Lint, tipos e testes de unidade passavam. Hoje esses roteiros não estão no
+repositório, então nada impede a volta desses erros. É trabalho 100% local e protege tudo o que vier depois.
 
----
+**Pendências externas rápidas, em paralelo:**
 
-### TRILHA 4 — ENGENHARIA DE QUALIDADE: TESTES AUTOMATIZADOS + GITHUB ACTIONS CI
-Feche duas limitações explícitas de `docs/01-arquitetura/visao-geral.md` e `threat-model.md`:
+1. HITL-003: aprovar o ADR-004 e aplicar o SQL. O app publicado continua funcionando sem deploy.
+2. HITL-004: no GitHub, exigir a CI verde para merge em `main`.
+3. HITL-001: conferir *Confirm email* e SMTP antes de abrir o cadastro por e-mail.
 
-1. **Suíte de Testes Unitários & Contratos (`lancaqi-app/`):**
-   - Crie testes automatizados rápidos (usando `node:test` nativo + runner TS mínimo ou a abordagem mais limpa e leve para o stack atual, com script `npm test` em `package.json`) cobrindo obrigatoriamente:
-     - `lib/calculo.ts` (todos os tipos de despesa, deslocamentos KM carro/moto/fixo, arredondamentos e bordas);
-     - `lib/periodo.ts` (1ª e 2ª quinzena, virada de mês/ano, período anterior e customizado);
-     - `lib/csv.ts` (escaping de fórmulas `=`, `+`, `-`, `@`, aspas, ponto e vírgula, BOM);
-     - `lib/auth/destino.ts` (proteção contra Open Redirect `//`, `\`, URLs absolutas, prefixos `/admin`, `/analista` e `/convite/<token>`);
-     - `lib/auth/schemas.ts` (política de senha de 12 chars, validação de formulários e tokens);
-     - `lib/convites.ts`, `lib/auditoria-filtros.ts` e `lib/erros-banco.ts`.
-   - Rode também os **26 testes de banco PGlite** (`supabase/tests/`) garantindo 100% de aprovação.
-2. **Pipeline de CI Seguro (`.github/workflows/ci.yml`):**
-   - Crie workflow de CI rodando em `push` e `pull_request` com `permissions: contents: read` (sem `pull_request_target`) executando:
-     - `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build` (com env placeholders públicos no build) e os testes de banco PGlite (`supabase/tests/`);
-     - Checagem básica de higiene/segredos (sem padrões de segredos, sem `.env` versionado).
+## 4. Próximo prompt pronto
 
----
+```text
+[MODO AI-FIRST: AUTONOMIA MÁXIMA LOCAL | TESTES DE NAVEGADOR VERSIONADOS]
 
-### TRILHA 5 — SINCRONIZAÇÃO COMPLETA DA DOCUMENTAÇÃO & VITRINE (`README.md` + `docs/`)
-Atualize todos os documentos para refletir 100% a realidade pós-refinamento:
-- `README.md` na raiz: vitrine de portfólio impecável (badges atualizados incluindo CI/testes, arquitetura multi-tenant, Landing Page + fluxo completo, tabela de variáveis, comandos de teste e links íntegros para `docs/`).
-- `docs/01-arquitetura/visao-geral.md`, `mapa-de-arquivos.md`, `docs/02-seguranca/threat-model.md`, `docs/03-runbooks/ambiente-local-e-deploy.md`, `docs/00-orquestracao/STATE.md`, `BACKLOG.md`, `SESSION-LOG.md`, `HITL-QUEUE.md` e `next-step.md`.
-- Se você identificou melhorias futuras que exigem nova migration SQL ou decisão de produto, liste-as organizadas em `BACKLOG.md` e no resumo final.
+Leia CLAUDE.md, AGENTS.md, o último bloco de docs/00-orquestracao/STATE.md e só os itens abertos de
+docs/00-orquestracao/HITL-QUEUE.md. Não leia o vault inteiro.
 
----
+REGRAS
+1. Execute do plano ao commit sem pedir microaprovações e sem me pedir para rodar comandos. HITL só para portal externo,
+   migration em produção ou custo real.
+2. ZERO Co-Authored-By, Signed-off-by de IA ou crédito a ferramenta ou modelo em commit, mensagem ou PR.
+3. ZERO segredos: não leia nem exponha .env*, tokens, caminhos locais ou nomes reais. Todo dado é fictício.
+4. Não publique código que dependa de tabela, coluna, policy ou função fora das migrations de supabase/migrations/.
+   Mudança de banco vira proposta em BACKLOG.md e HITL-QUEUE.md.
+5. git push só com o portão verde. Nunca --force em main.
 
-### TRILHA 6 — PORTÃO FINAL DE VERIFICAÇÃO & `git push` AUTORIZADO
-Execute todos os checks abaixo antes do push (corrigindo qualquer falha até tudo passar limpo):
-1. `npm run lint` → 0 erros.
-2. `npx tsc --noEmit` → 0 erros.
-3. `npm test` (unitários) → 100% verde.
-4. Testes de banco PGlite (`supabase/tests/`) → 100% verde.
-5. `npm run build` → 100% verde.
-6. Se conseguir subir o servidor local em modo produção (`npm run start`) rapidamente via script headless/HTTP, valide: `/` (200 sem erro, sem redirect forçado), `/?code=teste` (redireciona para `/auth/callback`), `/login` (200), `/cadastro` (200), `/admin/dashboard` deslogado (redireciona para `/login`), `/robots.txt` (200) e cabeçalhos de segurança presentes. Encerre o processo local ao finalizar.
-7. Auditoria final de higiene e commits:
-   - Conferir `git log --format="%h %s%n%b" @{u}..HEAD` (ou últimos 15 commits locais): **0 ocorrências** de `Co-Authored-By`.
-   - Conferir `git diff` / arquivos rastreados: **0 segredos**, **0 caminhos locais**, **0 nomes corporativos reais**, **0 arquivos temporários**.
-   - Conferir compatibilidade com o banco de produção (nenhuma chamada a objeto de banco fora das 5 migrations já aplicadas).
-8. **Executar `git push` autorizado** na branch atual (nunca `--force` em `main`).
+OBJETIVO
+Colocar no repositório testes de navegador que rodem com um comando, no Windows e na CI, sem Supabase real.
 
-Ao concluir, entregue um relatório executivo curto e objetivo contendo:
-- Commits publicados no push e status do CI;
-- Bugs/gaps encontrados e corrigidos na auditoria proativa;
-- Resumo da Landing Page, testes criados e endurecimento de segurança;
-- Oportunidades futuras que exigiriam nova migration (se houver, deixadas em backlog) e se existem commits antigos já publicados na `main` com `Co-Authored-By`.
+ENTREGAS
+1. ADR curta: ferramenta (Playwright é a candidata) e como subir o banco. Avalie PostgreSQL com PostgREST como serviços da CI,
+   mais um Auth simulado mínimo, contra a CLI do Supabase em Docker. Escolha a mais simples e estável.
+2. Seed fictício com duas empresas, um proprietário, um administrador e três analistas. Inclua um caso com mais de 1000 despesas,
+   que é o limite de linhas por resposta do PostgREST.
+3. Script npm run test:e2e cobrindo:
+   - login, cadastro com confirmação, recuperação de senha e sair;
+   - convite: aceitar, reusar, abrir com outro e-mail e revogar;
+   - lançamento de cada tipo de despesa, com o valor gravado igual à prévia, e "1.500" recusado;
+   - aprovar, negar com motivo, aprovar em lote e recusar quando valor ou data mudou em outra sessão;
+   - fechamento: pagar em lote e conferir o total exportado contra o banco;
+   - isolamento: usuário da empresa A não vê nem exporta dados da B;
+   - acessibilidade: foco no título quando a linha some e axe sem violações;
+   - nenhuma tela com rolagem lateral em 360, 768, 1280 e 1440 px, com os botões Aprovar e Negar visíveis.
+4. Job próprio em .github/workflows/ci.yml, com permissions: contents: read, actions fixadas por SHA e, em falha, só capturas
+   com dados fictícios como artefato.
+5. Prove que os testes pegam defeito: reintroduza três erros reais, um por vez, veja falhar e desfaça.
 
-- **Arquivo `./next-step.md` (Criar ou Reescrever na Raiz — Continuidade AI-First):**
-  Atualize integralmente (ou crie, se não existir) o `./next-step.md` na raiz do repositório para que a próxima sessão limpa comece em 1 segundo, contendo obrigatoriamente estas 4 seções:
-  1. **Contexto Atual:** resumo curto do que foi entregue, status dos testes/CI e da branch/deploy (sem repetir o `STATE.md` inteiro, mantendo baixo consumo de tokens).
-  2. **Novas Ideias e Oportunidades de Evolução:** liste todas as melhorias reais identificadas durante sua auditoria (produto, UX/UI, performance, arquitetura, segurança e banco), classificando cada item por **impacto** e sinalizando claramente o que é **100% autônomo local** vs. o que depende de **nova migration / ação externa (HITL)**.
-  3. **Próximo Passo Recomendado:** defina objetivamente qual é a próxima trilha prioritária do projeto e por que ela gera mais valor agora, separando eventuais pendências externas rápidas (se houver).
-  4. **Próximo Prompt Pronto (Bloco Copiável):** redija um bloco ` ```text ... ``` ` completo, autocontido e pronto para eu só abrir uma nova sessão do Claude Code e mandar seguir o `@next-step.md` — já herdando o modo **AI-first (autonomia máxima local)**, **zero `Co-Authored-By`**, **zero segredos** e validação completa (`lint`, `tsc`, `test`, `build`).
+VALIDAÇÃO (dentro de lancaqi-app/)
+npm run lint, npx tsc --noEmit, npm test, npm run test:db, npm run build, npm run test:http, npm run test:e2e e, na raiz,
+bash .github/scripts/higiene.sh. Corrija até tudo passar. Rode o e2e três vezes seguidas para descartar instabilidade.
+
+FECHAMENTO
+Atualize README.md, docs/01-arquitetura/visao-geral.md, mapa-de-arquivos.md, STATE.md, SESSION-LOG.md e BACKLOG.md. Reescreva
+next-step.md com estas mesmas 4 seções. Commite, dê git push sem --force, confira a CI no GitHub e entregue um relatório curto:
+commits, status da CI, defeitos encontrados e o que ficou pendente.
+```
