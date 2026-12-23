@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { arredondar, VALOR_MAXIMO } from "@/lib/calculo";
 import { exigirAdmin, type AcessoContext } from "@/lib/data/guards";
+import { isoDate } from "@/lib/periodo";
 
 /**
  * Server Actions administrativas. Mesma disciplina de `criarDespesa`:
@@ -44,9 +45,13 @@ function revalidarDespesas() {
 
 const IdSchema = z.string().uuid("Identificador inválido.");
 
-/** Despesa a aprovar e o `valor_calculado` que o gestor viu na tela. */
+/**
+ * Despesa a aprovar, com o valor e a data que o gestor viu na tela: a data decide em qual
+ * quinzena ela será paga.
+ */
 const ItemAprovacaoSchema = z.object({
   id: z.uuid(),
+  data: isoDate,
   valor: z.number().min(0).max(VALOR_MAXIMO),
 });
 
@@ -109,7 +114,7 @@ export async function aprovarDespesa(
   }
 
   // Só transiciona PENDENTE → APROVADO (idempotente; não "reabre" nada), e só com o
-  // valor que o gestor viu: o analista pode editar a despesa enquanto ela está na fila.
+  // valor e a data que o gestor viu: o analista pode editar a despesa enquanto está na fila.
   // O `select("id")` confirma se a linha realmente mudou antes de logar a decisão.
   const { data, error } = await ctx.supabase
     .from("despesas")
@@ -122,6 +127,7 @@ export async function aprovarDespesa(
     .eq("organizacao_id", ctx.organizacaoId)
     .eq("status", "PENDENTE")
     .eq("valor_calculado", parsed.data.valor.toFixed(2))
+    .eq("data", parsed.data.data)
     .select("id");
 
   if (error) {
@@ -134,7 +140,7 @@ export async function aprovarDespesa(
     revalidarDespesas();
     return {
       ok: false,
-      error: "A despesa mudou ou já foi decidida. Confira o valor atualizado.",
+      error: "A despesa mudou ou já foi decidida. Confira os dados atualizados.",
     };
   }
 
@@ -247,7 +253,7 @@ export async function reverterAprovacao(
 // Os filtros vão na URL, que não pode passar de cerca de 8000 caracteres. Por isso o
 // lote é gravado em blocos, e deixa de ser atômico: um bloco pode falhar depois de outros.
 const BLOCO_PAGAMENTO = 100;
-const BLOCO_APROVACAO = 80;
+const BLOCO_APROVACAO = 65;
 
 const MAXIMO_LOTE = 5000;
 const LOTE_VAZIO = "Selecione ao menos uma despesa.";
@@ -387,8 +393,8 @@ export async function aprovarLote(
   const agora = new Date().toISOString();
   let trilhaFalhou = false;
 
-  // Só PENDENTE → APROVADO (o filtro de estado ignora ids já decididos) e só com o valor
-  // que o gestor viu. O `select("id")` devolve as que realmente mudaram: base para a
+  // Só PENDENTE → APROVADO (o filtro de estado ignora ids já decididos) e só com o valor e
+  // a data que o gestor viu. O `select("id")` devolve as que realmente mudaram: base para a
   // contagem e para a trilha, gravada a cada bloco para uma interrupção não deixar
   // decisões sem registro. RLS é a barreira final.
   const andamento = await gravarEmBlocos(
@@ -404,10 +410,13 @@ export async function aprovarLote(
         })
         .eq("organizacao_id", ctx.organizacaoId)
         .eq("status", "PENDENTE")
-        // `or` recebe texto cru: aqui só entram UUID e número já validados pelo Zod.
+        // `or` recebe texto cru: aqui só entram UUID, número e data já validados pelo Zod.
         .or(
           bloco
-            .map(({ id, valor }) => `and(id.eq.${id},valor_calculado.eq.${valor.toFixed(2)})`)
+            .map(
+              ({ id, valor, data }) =>
+                `and(id.eq.${id},valor_calculado.eq.${valor.toFixed(2)},data.eq.${data})`,
+            )
             .join(","),
         )
         .select("id");
@@ -429,8 +438,8 @@ export async function aprovarLote(
       feito: "Aprovadas",
       falha: "Não foi possível aprovar as despesas.",
       nenhuma:
-        "Nenhuma das despesas selecionadas foi aprovada: já foram decididas ou o valor mudou. Recarregue a página.",
-      motivo: "As outras já foram decididas ou tiveram o valor alterado.",
+        "Nenhuma das despesas selecionadas foi aprovada: já foram decididas ou mudaram. Recarregue a página.",
+      motivo: "As outras já foram decididas ou tiveram valor ou data alterados.",
     },
     trilhaFalhou ? AVISO_TRILHA : undefined,
   );

@@ -89,7 +89,7 @@ test("INSERT não aceita status, decisão, autoria nem valor forjados", async ()
   assert.equal(await valor({ tipo: "MOTO" }), "5.00");
   assert.equal(await valor({ tipo: "ESCRITORIO" }), "30.00");
   assert.equal(await valor({ tipo: "PEDAGIO", quantidade_km: null, valor_declarado: 7.9 }), "7.90");
-  await nega(como("ana", lancar("ana", { quantidade_km: null })), /Quilometragem/);
+  for (const km of [null, 0, -10]) await nega(como("ana", lancar("ana", { quantidade_km: km })), /Quilometragem/);
   await nega(como("ana", lancar("ana", { tipo: "OUTROS" })), /Valor declarado/);
 });
 
@@ -106,12 +106,16 @@ test("ciclo de vida completo e bloqueios de UPDATE", async () => {
   await nega(como("ana", upd(`usuario_id = '${ID.bia}'`)), /imutável/);
   assert.equal((await como("bia", upd("descricao = 'x'"))).rows.length, 0);
   await nega(como("admin", upd("status = 'PAGO'")), /inválida/);
+  // Aprovar e mudar o valor no mesmo UPDATE gravaria um valor que ninguém conferiu.
+  await nega(como("admin", upd("status = 'APROVADO', quantidade_km = 900")), /decidida/);
 
   // Gestor aprova: autoria e horário são do banco, não do que foi enviado.
   const [ap] = (await como("admin", upd(`status = 'APROVADO', aprovador_id = '${ID.bia}', decidido_em = '2000-01-01'`), { manter: true })).rows;
   assert.equal(ap.aprovador_id, ID.admin);
   assert.ok(ap.decidido_em.getFullYear() > 2020);
+  const excluir = () => como("ana", `DELETE FROM public.despesas WHERE id = '${d.id}'`);
   assert.equal((await como("ana", upd("descricao = 'x'"))).rows.length, 0);
+  assert.equal((await excluir()).affectedRows, 0);
   await nega(como("admin", upd("valor_calculado = 1")), /decidida/);
 
   const trilha = (quem) => `INSERT INTO public.despesas_aprovacoes (despesa_id, organizacao_id, aprovador_id, acao) VALUES ('${d.id}', '${org}', '${ID[quem]}', 'APROVADA')`;
@@ -126,7 +130,9 @@ test("ciclo de vida completo e bloqueios de UPDATE", async () => {
   assert.equal(rev.aprovador_id, null);
   const [pago] = (await como("admin", upd("status = 'PAGO'"), { manter: true })).rows;
   assert.equal(pago.aprovador_id, ID.admin);
-  await nega(como("admin", upd("status = 'PENDENTE'")), /inválida/);
+  // Pago é terminal: voltar a aprovado colocaria a despesa na fila de pagamento outra vez.
+  for (const s of ["PENDENTE", "APROVADO"]) await nega(como("admin", upd(`status = '${s}'`)), /inválida/);
+  assert.equal((await excluir()).affectedRows, 0);
 });
 
 test("negação exige motivo e é terminal", async () => {
@@ -136,6 +142,7 @@ test("negação exige motivo e é terminal", async () => {
   const [n] = (await como("admin", upd("status = 'NEGADO', motivo_negacao = 'Sem comprovante'"), { manter: true })).rows;
   assert.equal(n.aprovador_id, ID.admin);
   await nega(como("admin", upd("status = 'APROVADO', motivo_negacao = NULL")), /inválida/);
+  await nega(como("admin", upd("status = 'PENDENTE', motivo_negacao = NULL")), /inválida/);
 });
 
 test("gestor exclui cliente vinculado a despesa já aprovada", async () => {

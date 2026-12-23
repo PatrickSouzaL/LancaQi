@@ -8,7 +8,7 @@ import { labelTipo } from "@/lib/format";
 import type { Despesa } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** Colunas ordenáveis das tabelas de despesa (Fechamento e Auditoria). */
+/** Colunas ordenáveis das tabelas de despesa. */
 export type ChaveDespesa =
   | "usuario_nome"
   | "data"
@@ -38,21 +38,16 @@ function comparar(a: Despesa, b: Despesa, chave: ChaveDespesa): number {
   }
 }
 
-/** Ordem neutra padrão: pela DATA da despesa, mais nova primeiro. */
+/** Ordem neutra: pela DATA da despesa, mais nova primeiro. */
 const POR_DATA_DESC = (a: Despesa, b: Despesa) => b.data.localeCompare(a.data);
 
 /**
  * Ordenação client-side de despesas com ciclo de 3 estados por coluna:
  * neutro → crescente → decrescente → neutro.
  *
- * No estado neutro (padrão), usa `ordemNeutra` — por padrão a DATA da despesa
- * (mais nova primeiro). O sort é estável, então empates preservam a ordem
- * original recebida.
+ * O sort é estável, então empates preservam a ordem original recebida.
  */
-export function useDespesasOrdenadas(
-  despesas: Despesa[],
-  ordemNeutra: (a: Despesa, b: Despesa) => number = POR_DATA_DESC,
-) {
+export function useDespesasOrdenadas(despesas: Despesa[]) {
   const [ordenacao, setOrdenacao] = useState<Ordenacao>({
     coluna: null,
     direcao: "asc",
@@ -69,12 +64,12 @@ export function useDespesasOrdenadas(
   const ordenadas = useMemo(() => {
     const base = [...despesas];
     if (ordenacao.coluna === null) {
-      return base.sort(ordemNeutra);
+      return base.sort(POR_DATA_DESC);
     }
     const fator = ordenacao.direcao === "asc" ? 1 : -1;
     const chave = ordenacao.coluna;
     return base.sort((a, b) => fator * comparar(a, b, chave));
-  }, [despesas, ordenacao, ordemNeutra]);
+  }, [despesas, ordenacao]);
 
   return { ordenadas, ordenacao, alternar };
 }

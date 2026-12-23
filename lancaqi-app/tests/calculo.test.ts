@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { arredondar, calcularPrevia, valorPorKm } from "@/lib/calculo";
+import { arredondar, calcularPrevia, passaDeDuasCasas, valorPorKm } from "@/lib/calculo";
 import { TIPOS_DESPESA } from "@/lib/despesas-tipos";
+import { paraBusca } from "@/lib/format";
 
 const TAXAS = { id: 1, valor_fixo_escritorio: 35, taxa_km_moto: 0.65, taxa_km_carro: 1.2 };
 
@@ -23,6 +24,19 @@ test("cada tipo usa a própria regra e ignora o que não é dele", () => {
     assert.equal(calcularPrevia(tipo, 999, TAXAS, 18.6), 18.6, tipo);
   }
   assert.equal(calcularPrevia("PEDAGIO", 0, TAXAS), 0);
+});
+
+test("ponto de milhar não vira decimal: 1.500 é recusado, não lido como 1,50", () => {
+  for (const texto of ["1.500", "1.50000", "1.23456", "12.345", "0.004"]) {
+    assert.equal(passaDeDuasCasas(texto), true, texto);
+  }
+  for (const texto of ["1500", "1500.5", "1500.55", "8.7", "0.01", "99999999.99"]) {
+    assert.equal(passaDeDuasCasas(texto), false, texto);
+  }
+});
+
+test("busca ignora acento, maiúscula e espaço nas pontas", () => {
+  assert.equal(paraBusca("  Clínica São João "), "clinica sao joao");
 });
 
 test("somas de centavos não carregam resíduo", () => {

@@ -17,7 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { avisarErro, executarAcao } from "@/lib/acao-cliente";
-import { arredondar, VALOR_MAXIMO } from "@/lib/calculo";
+import { passaDeDuasCasas, VALOR_MAXIMO } from "@/lib/calculo";
 import { formatarBRL } from "@/lib/format";
 import type { ConfiguracoesTaxas } from "@/lib/types";
 
@@ -77,7 +77,7 @@ export function ConfiguracoesForm({
     if (valor.trim() === "" || Number.isNaN(numero)) return "Informe um número.";
     if (numero < 0) return "O valor não pode ser negativo.";
     if (numero > VALOR_MAXIMO) return `O valor máximo é ${formatarBRL(VALOR_MAXIMO)}.`;
-    if (arredondar(numero) !== numero) return "Use até duas casas decimais.";
+    if (passaDeDuasCasas(valor)) return "Use no máximo duas casas decimais, sem ponto de milhar.";
     return undefined;
   }
 

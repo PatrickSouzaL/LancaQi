@@ -15,6 +15,8 @@ import { DetalhesDespesaButton } from "@/components/admin/DetalhesDespesaButton"
 import { NegarDespesaButton } from "@/components/admin/NegarDespesaButton";
 import { TipoBadge } from "@/components/admin/StatusBadges";
 import { useEmpresaExibida } from "@/components/EmpresaAtiva";
+import { FocoNoTitulo } from "@/components/FocoNoTitulo";
+import { MostrarMais, useLinhasVisiveis } from "@/components/LinhasVisiveis";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -27,6 +29,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   COLUNA_EXTRA,
   COLUNA_LARGA,
+  COLUNA_MEDIA,
   SO_ESTREITA,
   Table,
   TableBody,
@@ -48,8 +51,8 @@ import { cn } from "@/lib/utils";
  *  - Individual: negar exige um motivo por linha (`NegarDespesaButton`).
  *
  * As decisões rodam em Server Actions que revalidam esta rota: as linhas
- * decididas somem da fila na próxima renderização. A aprovação envia o valor que o
- * gestor viu, e o servidor recusa se o analista o mudou nesse meio tempo. A lista do
+ * decididas somem da fila na próxima renderização. A aprovação envia o valor e a
+ * data que o gestor viu, e o servidor recusa se o analista os mudou nesse meio tempo. A lista do
  * cliente nunca é autoritativa: o servidor só transiciona PENDENTE e a RLS é a barreira
  * final. Cabeçalhos ordenáveis; ordem neutra pela DATA (desc).
  *
@@ -69,21 +72,22 @@ export function AprovacoesClient({
   inicioQuinzenaAnterior: string;
 }) {
   const empresa = useEmpresaExibida();
-  // Id → valor visto ao marcar.
-  const [selecionados, setSelecionados] = useState<Map<string, number>>(new Map());
+  // Id → o que foi visto ao marcar (`vista`).
+  const [selecionados, setSelecionados] = useState<Map<string, string>>(new Map());
   const [processando, startTransition] = useTransition();
 
   const { ordenadas, ordenacao, alternar } = useDespesasOrdenadas(pendentes);
+  const { visiveis, mostrarMais } = useLinhasVisiveis(ordenadas);
 
   const total = useMemo(
     () => somar(pendentes, (d) => d.valor_calculado),
     [pendentes],
   );
 
-  // A seleção vale só para o que está na tela e com o valor de quando foi marcada. Se a
-  // lista volta do servidor com outro valor, a linha desmarca e pede nova conferência.
+  // A seleção vale só para o que está na tela e com o valor e a data de quando foi marcada.
+  // Se a lista volta do servidor diferente, a linha desmarca e pede nova conferência.
   const estaMarcada = useCallback(
-    (d: Despesa) => selecionados.get(d.id) === d.valor_calculado,
+    (d: Despesa) => selecionados.get(d.id) === vista(d),
     [selecionados],
   );
   const marcadas = useMemo(
@@ -99,7 +103,7 @@ export function AprovacoesClient({
   function alternarTodos(marcado: boolean | "indeterminate") {
     setSelecionados(
       new Map(
-        marcado === true ? pendentes.map((d) => [d.id, d.valor_calculado]) : [],
+        marcado === true ? pendentes.map((d) => [d.id, vista(d)]) : [],
       ),
     );
   }
@@ -107,7 +111,7 @@ export function AprovacoesClient({
   function alternarUm(d: Despesa, marcado: boolean | "indeterminate") {
     setSelecionados((prev) => {
       const proximo = new Map(prev);
-      if (marcado === true) proximo.set(d.id, d.valor_calculado);
+      if (marcado === true) proximo.set(d.id, vista(d));
       else proximo.delete(d.id);
       return proximo;
     });
@@ -118,7 +122,7 @@ export function AprovacoesClient({
     startTransition(async () => {
       const resultado = await executarAcao(() =>
         aprovarLote(
-          marcadas.map((d) => ({ id: d.id, valor: d.valor_calculado })),
+          marcadas.map((d) => ({ id: d.id, valor: d.valor_calculado, data: d.data })),
           empresa.id,
         ),
       );
@@ -141,6 +145,7 @@ export function AprovacoesClient({
 
   return (
     <Card className="shadow-sm">
+      <FocoNoTitulo itens={pendentes.length} />
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4">
         <div className="space-y-1.5">
           <CardTitle>Despesas aguardando aprovação</CardTitle>
@@ -185,139 +190,150 @@ export function AprovacoesClient({
             aparecem aqui.
           </p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-8 @4xl/tabela:w-10">
-                  <Checkbox
-                    checked={headerState}
-                    onCheckedChange={alternarTodos}
-                    aria-label="Selecionar todas"
-                  />
-                </TableHead>
-                <CabecalhoOrdenavel
-                  chave="usuario_nome"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                >
-                  Analista
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="data"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  className={COLUNA_LARGA}
-                >
-                  Data
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="tipo"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  className={COLUNA_LARGA}
-                >
-                  Tipo
-                </CabecalhoOrdenavel>
-                <TableHead className={COLUNA_EXTRA}>Origem</TableHead>
-                <TableHead className={COLUNA_LARGA}>Destino</TableHead>
-                <CabecalhoOrdenavel
-                  chave="quantidade_km"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  align="right"
-                  className={COLUNA_LARGA}
-                >
-                  KM
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="valor_calculado"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  align="right"
-                  className={COLUNA_LARGA}
-                >
-                  Valor (R$)
-                </CabecalhoOrdenavel>
-                <TableHead className="text-right">
-                  <span className={SO_ESTREITA}>Valor e ações</span>
-                  <span className="hidden @4xl/tabela:inline">Ações</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {ordenadas.map((d) => {
-                const marcado = estaMarcada(d);
-                const selo = d.data < inicioQuinzenaAtual && (
-                  <SeloQuinzena atrasada={d.data < inicioQuinzenaAnterior} />
-                );
-                return (
-                  <TableRow
-                    key={d.id}
-                    data-state={marcado ? "selected" : undefined}
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-8 @4xl/tabela:w-10">
+                    <Checkbox
+                      checked={headerState}
+                      onCheckedChange={alternarTodos}
+                      aria-label="Selecionar todas"
+                    />
+                  </TableHead>
+                  <CabecalhoOrdenavel
+                    chave="usuario_nome"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
                   >
-                    <TableCell>
-                      <Checkbox
-                        checked={marcado}
-                        onCheckedChange={(v) => alternarUm(d, v)}
-                        aria-label={`Selecionar despesa de ${d.usuario_nome}, ${formatarData(d.data)}, ${formatarBRL(d.valor_calculado)}`}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <AnalistaCell nome={d.usuario_nome}>
-                        {formatarData(d.data)}
+                    Analista
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="data"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    className={COLUNA_LARGA}
+                  >
+                    Data
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="tipo"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    className={COLUNA_LARGA}
+                  >
+                    Tipo
+                  </CabecalhoOrdenavel>
+                  <TableHead className={COLUNA_EXTRA}>Origem</TableHead>
+                  <TableHead className={COLUNA_MEDIA}>Destino</TableHead>
+                  <CabecalhoOrdenavel
+                    chave="quantidade_km"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    align="right"
+                    className={COLUNA_LARGA}
+                  >
+                    KM
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="valor_calculado"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    align="right"
+                    className={COLUNA_LARGA}
+                  >
+                    Valor (R$)
+                  </CabecalhoOrdenavel>
+                  <TableHead className="text-right">
+                    <span className={SO_ESTREITA}>Valor e ações</span>
+                    <span className="hidden @4xl/tabela:inline">Ações</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visiveis.map((d) => {
+                  const marcado = estaMarcada(d);
+                  const selo = d.data < inicioQuinzenaAtual && (
+                    <SeloQuinzena atrasada={d.data < inicioQuinzenaAnterior} />
+                  );
+                  return (
+                    <TableRow
+                      key={d.id}
+                      data-state={marcado ? "selected" : undefined}
+                    >
+                      <TableCell>
+                        <Checkbox
+                          checked={marcado}
+                          onCheckedChange={(v) => alternarUm(d, v)}
+                          aria-label={`Selecionar despesa de ${d.usuario_nome}, ${formatarData(d.data)}, ${formatarBRL(d.valor_calculado)}`}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <AnalistaCell nome={d.usuario_nome}>
+                          {formatarData(d.data)}
+                          <TipoBadge tipo={d.tipo} />
+                          {selo}
+                        </AnalistaCell>
+                      </TableCell>
+                      <TableCell
+                        className={cn("tabular-nums text-muted-foreground", COLUNA_LARGA)}
+                      >
+                        <span className="flex flex-col items-start gap-1">
+                          {formatarData(d.data)}
+                          {selo}
+                        </span>
+                      </TableCell>
+                      <TableCell className={COLUNA_LARGA}>
                         <TipoBadge tipo={d.tipo} />
-                        {selo}
-                      </AnalistaCell>
-                    </TableCell>
-                    <TableCell
-                      className={cn("tabular-nums text-muted-foreground", COLUNA_LARGA)}
-                    >
-                      <span className="flex flex-col items-start gap-1">
-                        {formatarData(d.data)}
-                        {selo}
-                      </span>
-                    </TableCell>
-                    <TableCell className={COLUNA_LARGA}>
-                      <TipoBadge tipo={d.tipo} />
-                    </TableCell>
-                    <TableCell className={cn("text-muted-foreground", COLUNA_EXTRA)}>
-                      <span className="block max-w-32 truncate" title={d.origem}>
-                        {d.origem}
-                      </span>
-                    </TableCell>
-                    <TableCell className={cn("text-muted-foreground", COLUNA_LARGA)}>
-                      <span className="block max-w-44 truncate" title={d.destino}>
-                        {d.destino}
-                      </span>
-                    </TableCell>
-                    <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
-                      {formatarKm(d.quantidade_km)}
-                    </TableCell>
-                    <TableCell
-                      className={cn("text-right font-medium tabular-nums", COLUNA_LARGA)}
-                    >
-                      {formatarBRL(d.valor_calculado)}
-                    </TableCell>
-                    <TableCell className="max-sm:pl-0">
-                      <p className={cn("text-right font-medium tabular-nums", SO_ESTREITA)}>
+                      </TableCell>
+                      <TableCell className={cn("text-muted-foreground", COLUNA_EXTRA)}>
+                        <span className="block max-w-32 truncate" title={d.origem}>
+                          {d.origem}
+                        </span>
+                      </TableCell>
+                      <TableCell className={cn("text-muted-foreground", COLUNA_MEDIA)}>
+                        <span className="block max-w-44 truncate" title={d.destino}>
+                          {d.destino}
+                        </span>
+                      </TableCell>
+                      <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
+                        {formatarKm(d.quantidade_km)}
+                      </TableCell>
+                      <TableCell
+                        className={cn("text-right font-medium tabular-nums", COLUNA_LARGA)}
+                      >
                         {formatarBRL(d.valor_calculado)}
-                      </p>
-                      <div className="flex items-center justify-end @4xl/tabela:gap-1">
-                        <DetalhesDespesaButton despesa={d} />
-                        <AprovarDespesaButton despesa={d} />
-                        <NegarDespesaButton id={d.id} nome={d.usuario_nome} />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                      </TableCell>
+                      <TableCell className="max-sm:pl-0">
+                        <p className={cn("text-right font-medium tabular-nums", SO_ESTREITA)}>
+                          {formatarBRL(d.valor_calculado)}
+                        </p>
+                        <div className="flex items-center justify-end @4xl/tabela:gap-1">
+                          <DetalhesDespesaButton despesa={d} />
+                          <AprovarDespesaButton despesa={d} />
+                          <NegarDespesaButton id={d.id} nome={d.usuario_nome} />
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            <MostrarMais
+              visiveis={visiveis.length}
+              total={ordenadas.length}
+              onMostrar={mostrarMais}
+              nota="“Selecionar todas” inclui as que ainda não aparecem."
+            />
+          </>
         )}
       </CardContent>
     </Card>
   );
 }
+
+/** O que o gestor confere antes de aprovar, em uma chave comparável. */
+const vista = (d: Despesa) => `${d.valor_calculado}|${d.data}`;
 
 /** A despesa atravessou a virada: diz em qual aba do Fechamento ela entra se aprovada. */
 function SeloQuinzena({ atrasada }: { atrasada: boolean }) {

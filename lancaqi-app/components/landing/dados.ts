@@ -61,7 +61,7 @@ export const FECHAMENTO_DEMO = [
 export const TRILHA_DEMO = [
   { acao: "Aprovada", quem: "Nina Prado", quando: "12/03 às 09:14" },
   { acao: "Revertida", quem: "Nina Prado", quando: "12/03 às 09:16" },
-  { acao: "Negada", quem: "Caio Reis", quando: "12/03 às 11:02", motivo: "Recibo ilegível" },
+  { acao: "Negada", quem: "Caio Reis", quando: "12/03 às 11:02", motivo: "KM acima do trajeto" },
 ];
 
 /** Seções alcançáveis pelo menu. O `id` é a âncora na página. */

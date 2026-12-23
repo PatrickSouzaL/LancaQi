@@ -100,7 +100,7 @@ export function HistoricoAcoes({
         </SheetContent>
       </Sheet>
 
-      <ExcluirDespesaButton id={despesa.id} alvo={alvo} somenteIcone />
+      <ExcluirDespesaButton id={despesa.id} alvo={alvo} />
     </div>
   );
 }

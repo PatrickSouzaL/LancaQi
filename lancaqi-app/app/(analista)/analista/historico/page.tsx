@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PlusCircle, ReceiptText } from "lucide-react";
 
+import { FocoNoTitulo } from "@/components/FocoNoTitulo";
 import { PageHeading } from "@/components/PageHeading";
 import { EmptyState } from "@/components/analista/EmptyState";
 import { HistoricoTable } from "@/components/analista/HistoricoTable";
@@ -36,6 +37,7 @@ export default async function HistoricoPage() {
           </Button>
         }
       />
+      <FocoNoTitulo itens={despesas.length} />
       <Card className="shadow-sm">
         <CardContent className="pt-6">
           {despesas.length === 0 ? (

@@ -3,7 +3,7 @@ import PDFDocument from "pdfkit";
 /**
  * Geração de PDF dos relatórios de Fechamento (por analista / por cliente).
  *
- * Espelha os exports em XLSX (`lib/xlsx.ts`): uma tabela de resumo consolidado
+ * Mesma estrutura dos exports em XLSX (`lib/xlsx.ts`): uma tabela de resumo consolidado
  * seguida de uma seção por entidade, com linha de total. O layout é montado a
  * partir de uma estrutura declarativa (`RelatorioPdf`) para os dois endpoints não
  * divergirem — cada route só monta os dados; o desenho da tabela mora aqui.

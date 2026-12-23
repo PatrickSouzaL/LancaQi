@@ -22,6 +22,14 @@ export function arredondar(valor: number): number {
 }
 
 /**
+ * O texto de um campo numérico tem mais de duas casas? Olha o texto, não o número: quem
+ * digita "1.500" quer mil e quinhentos, e o campo entende 1,5.
+ */
+export function passaDeDuasCasas(texto: string): boolean {
+  return /[.,]\d{3}/.test(texto) || arredondar(Number(texto)) !== Number(texto);
+}
+
+/**
  * KM × taxa com o arredondamento de `round(km * taxa, 2)` do Postgres. A conta é feita
  * em centésimos inteiros: 8,7 × 0,65 em ponto flutuante dá 5,654999… e viraria 5,65 em
  * vez de 5,66.

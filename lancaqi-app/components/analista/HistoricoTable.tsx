@@ -14,6 +14,8 @@ import {
   type OpcaoCliente,
 } from "@/components/ClienteCombobox";
 import { DateRangePicker } from "@/components/DateRangePicker";
+import { focarTitulo } from "@/components/FocoNoTitulo";
+import { MostrarMais, useLinhasVisiveis } from "@/components/LinhasVisiveis";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -32,7 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TODOS_TIPOS } from "@/lib/despesas-tipos";
-import { formatarBRL, formatarData, formatarKm, labelTipo } from "@/lib/format";
+import { formatarBRL, formatarData, formatarKm, labelTipo, paraBusca } from "@/lib/format";
 import type { ConfiguracoesTaxas, Despesa, TipoDespesa } from "@/lib/types";
 
 const TIPOS = TODOS_TIPOS;
@@ -66,10 +68,9 @@ export function HistoricoTable({
   }>({ de: null, ate: null });
 
   const filtradas = useMemo(() => {
-    const t = termo.trim().toLowerCase();
+    const t = paraBusca(termo);
     return despesas.filter((d) => {
-      if (t && !`${d.origem} ${d.destino}`.toLowerCase().includes(t))
-        return false;
+      if (t && !paraBusca(`${d.origem} ${d.destino}`).includes(t)) return false;
       if (cliente && d.cliente_id !== cliente) return false;
       if (tipo && d.tipo !== tipo) return false;
       if (periodo.de && d.data < periodo.de) return false;
@@ -80,6 +81,7 @@ export function HistoricoTable({
 
   // Ordenação client-side (headers clicáveis). Neutro: pela DATA (desc).
   const { ordenadas, ordenacao, alternar } = useDespesasOrdenadas(filtradas);
+  const { visiveis, mostrarMais } = useLinhasVisiveis(ordenadas);
 
   const temFiltro =
     termo.trim() !== "" ||
@@ -93,6 +95,7 @@ export function HistoricoTable({
     setCliente(null);
     setTipo(null);
     setPeriodo({ de: null, ate: null });
+    focarTitulo();
   }
 
   return (
@@ -231,7 +234,7 @@ export function HistoricoTable({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {ordenadas.map((d) => (
+                {visiveis.map((d) => (
                   <TableRow key={d.id}>
                     <TableCell className="text-center tabular-nums">
                       {formatarData(d.data)}
@@ -270,7 +273,7 @@ export function HistoricoTable({
 
           {/* Celular e tablet: cada lançamento vira um card */}
           <ul className="grid gap-3 sm:grid-cols-2 lg:hidden">
-            {ordenadas.map((d) => (
+            {visiveis.map((d) => (
               <li
                 key={d.id}
                 className="rounded-xl border border-border bg-card p-4 shadow-sm"
@@ -312,6 +315,12 @@ export function HistoricoTable({
               </li>
             ))}
           </ul>
+          <MostrarMais
+            visiveis={visiveis.length}
+            total={ordenadas.length}
+            onMostrar={mostrarMais}
+            nota="Os filtros buscam em todas."
+          />
         </>
       )}
     </div>

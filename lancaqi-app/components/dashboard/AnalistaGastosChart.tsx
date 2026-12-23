@@ -24,7 +24,8 @@ import { formatarBRL } from "@/lib/format";
 import type { GastoDiarioTotal } from "@/lib/types";
 
 const chartConfig = {
-  total: { label: "Total do dia", color: "var(--chart-2)" },
+  // Fora da paleta dos tipos: o total soma todos eles.
+  total: { label: "Total do dia", color: "var(--primary)" },
 } satisfies ChartConfig;
 
 /** "2025-06-15" → "15/06". */

@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils"
  * dados delas passam para a célula principal da linha (ver `CelulaPrincipal`).
  */
 export const COLUNA_LARGA = "hidden @4xl/tabela:table-cell"
+/** Coluna que empurraria os botões da linha para fora em notebook de 1280 px (64rem). */
+export const COLUNA_MEDIA = "hidden @5xl/tabela:table-cell"
 /** Coluna que só cabe com folga (72rem). */
 export const COLUNA_EXTRA = "hidden @6xl/tabela:table-cell"
 /** Conteúdo que só existe na versão estreita. */

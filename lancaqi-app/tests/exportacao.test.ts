@@ -13,6 +13,9 @@ test("CSV: texto que vira fórmula é neutralizado, número negativo não", () =
   }
   assert.equal(escaparCampoCsv("-12,50"), "-12,50");
   assert.equal(escaparCampoCsv("Clínica = Vale"), "Clínica = Vale");
+  // No Excel em inglês a vírgula separa colunas: sem aspas, "=1+2" viraria uma célula.
+  assert.equal(escaparCampoCsv("A,=1+2,B"), '"A,=1+2,B"');
+  assert.equal(escaparCampoCsv("12,50"), "12,50");
 });
 
 test("CSV: separador, aspas e quebra de linha não criam colunas nem linhas", () => {

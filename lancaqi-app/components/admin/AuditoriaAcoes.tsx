@@ -100,7 +100,6 @@ export function AuditoriaAcoes({
       <ExcluirDespesaButton
         id={despesa.id}
         alvo={despesa.usuario_nome}
-        somenteIcone
         className="size-11 sm:size-8"
       />
     </div>

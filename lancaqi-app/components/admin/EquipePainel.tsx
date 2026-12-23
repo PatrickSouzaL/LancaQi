@@ -1,5 +1,6 @@
 import { AcessoMembroButton, RevogarConviteButton } from "@/components/admin/AcoesEquipe";
 import { ConvidarForm } from "@/components/admin/ConvidarForm";
+import { FocoNoTitulo } from "@/components/FocoNoTitulo";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -42,6 +43,7 @@ export function EquipePainel({
 
   return (
     <>
+      <FocoNoTitulo itens={convites.length} />
       <Card className="shadow-sm">
         <CardHeader>
           <CardTitle>Convidar pessoa</CardTitle>

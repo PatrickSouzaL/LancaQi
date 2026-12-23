@@ -25,7 +25,7 @@ import type { Despesa } from "@/lib/types";
 /**
  * Aprova uma despesa (status PENDENTE → APROVADO) com confirmação. Autorização
  * real na RLS; a action `aprovarDespesa` só transiciona pendentes
- * com o valor exibido aqui e registra a decisão na trilha de auditoria. O diálogo só
+ * com o valor e a data exibidos aqui e registra a decisão na trilha de auditoria. O diálogo só
  * fecha após a conclusão (spinner no botão durante a transição). Aprovar libera a
  * despesa para o Fechamento Quinzenal; o pagamento em si acontece lá.
  */
@@ -39,7 +39,7 @@ export function AprovarDespesaButton({ despesa }: { despesa: Despesa }) {
     startTransition(async () => {
       const resultado = await executarAcao(() =>
         aprovarDespesa(
-          { id: despesa.id, valor: despesa.valor_calculado },
+          { id: despesa.id, valor: despesa.valor_calculado, data: despesa.data },
           empresa.id,
         ),
       );

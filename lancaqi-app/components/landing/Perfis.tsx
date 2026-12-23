@@ -126,7 +126,7 @@ export function Perfis() {
           key={p.valor}
           value={p.valor}
           forceMount
-          className="mt-8 grid items-center gap-10 rounded-lg data-closed:hidden data-[state=inactive]:hidden motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300 lg:grid-cols-2 lg:gap-16"
+          className="mt-8 grid items-center gap-10 rounded-lg data-[state=inactive]:hidden motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300 lg:grid-cols-2 lg:gap-16"
         >
           <div>
             <h3 className="text-2xl font-semibold tracking-tight text-balance">{p.titulo}</h3>

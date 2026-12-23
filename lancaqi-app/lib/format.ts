@@ -79,3 +79,8 @@ export function iniciais(nome: string): string {
     .map((parte) => parte[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+/** Texto para comparar em buscas: sem acento, sem maiúscula e sem espaço nas pontas. */
+export function paraBusca(texto: string): string {
+  return texto.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+}

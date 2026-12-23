@@ -24,6 +24,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { MostrarMais, useLinhasVisiveis } from "@/components/LinhasVisiveis";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -89,6 +90,7 @@ export function FechamentoClient({
 
   // Ordenação client-side (headers clicáveis). Padrão: data desc.
   const { ordenadas, ordenacao, alternar } = useDespesasOrdenadas(despesas);
+  const { visiveis, mostrarMais } = useLinhasVisiveis(ordenadas);
 
   // Só APROVADO é pagável; as PAGO da consulta ficam apenas como leitura.
   const selecionaveis = useMemo(
@@ -266,111 +268,119 @@ export function FechamentoClient({
               "Nenhuma despesa atrasada para pagar."}
           </p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-10">
-                  <Checkbox
-                    checked={headerState}
-                    onCheckedChange={alternarTodos}
-                    aria-label="Selecionar todas"
-                    disabled={selecionaveis.length === 0}
-                  />
-                </TableHead>
-                {consulta && <TableHead className={COLUNA_LARGA}>Status</TableHead>}
-                <CabecalhoOrdenavel
-                  chave="usuario_nome"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                >
-                  Analista
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="data"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  className={COLUNA_LARGA}
-                >
-                  Data
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="tipo"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  className={COLUNA_LARGA}
-                >
-                  Tipo
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="quantidade_km"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  align="right"
-                  className={COLUNA_LARGA}
-                >
-                  KM
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="valor_calculado"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  align="right"
-                >
-                  Valor (R$)
-                </CabecalhoOrdenavel>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {ordenadas.map((d) => {
-                const marcado = selecionados.has(d.id);
-                return (
-                  <TableRow
-                    key={d.id}
-                    data-state={marcado ? "selected" : undefined}
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={headerState}
+                      onCheckedChange={alternarTodos}
+                      aria-label="Selecionar todas"
+                      disabled={selecionaveis.length === 0}
+                    />
+                  </TableHead>
+                  {consulta && <TableHead className={COLUNA_LARGA}>Status</TableHead>}
+                  <CabecalhoOrdenavel
+                    chave="usuario_nome"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
                   >
-                    <TableCell>
-                      {/* Só as APROVADO são pagáveis; as PAGO ficam sem
-                          checkbox (a coluna Status ao lado indica o estado). */}
-                      {d.status === "APROVADO" && (
-                        <Checkbox
-                          checked={marcado}
-                          onCheckedChange={(v) => alternarUm(d.id, v)}
-                          aria-label={`Selecionar despesa de ${d.usuario_nome}, ${formatarData(d.data)}, ${formatarBRL(d.valor_calculado)}`}
-                        />
-                      )}
-                    </TableCell>
-                    {consulta && (
-                      <TableCell className={COLUNA_LARGA}>
-                        <StatusBadge status={d.status} />
-                      </TableCell>
-                    )}
-                    <TableCell>
-                      <AnalistaCell nome={d.usuario_nome}>
-                        {formatarData(d.data)}
-                        <TipoBadge tipo={d.tipo} />
-                        {d.quantidade_km > 0 && formatarKm(d.quantidade_km)}
-                        {consulta && <StatusBadge status={d.status} />}
-                      </AnalistaCell>
-                    </TableCell>
-                    <TableCell
-                      className={cn("tabular-nums text-muted-foreground", COLUNA_LARGA)}
+                    Analista
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="data"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    className={COLUNA_LARGA}
+                  >
+                    Data
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="tipo"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    className={COLUNA_LARGA}
+                  >
+                    Tipo
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="quantidade_km"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    align="right"
+                    className={COLUNA_LARGA}
+                  >
+                    KM
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="valor_calculado"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    align="right"
+                  >
+                    Valor (R$)
+                  </CabecalhoOrdenavel>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visiveis.map((d) => {
+                  const marcado = d.status === "APROVADO" && selecionados.has(d.id);
+                  return (
+                    <TableRow
+                      key={d.id}
+                      data-state={marcado ? "selected" : undefined}
                     >
-                      {formatarData(d.data)}
-                    </TableCell>
-                    <TableCell className={COLUNA_LARGA}>
-                      <TipoBadge tipo={d.tipo} />
-                    </TableCell>
-                    <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
-                      {formatarKm(d.quantidade_km)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">
-                      {formatarBRL(d.valor_calculado)}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                      <TableCell>
+                        {/* Só as APROVADO são pagáveis; as PAGO ficam sem
+                            checkbox (a coluna Status ao lado indica o estado). */}
+                        {d.status === "APROVADO" && (
+                          <Checkbox
+                            checked={marcado}
+                            onCheckedChange={(v) => alternarUm(d.id, v)}
+                            aria-label={`Selecionar despesa de ${d.usuario_nome}, ${formatarData(d.data)}, ${formatarBRL(d.valor_calculado)}`}
+                          />
+                        )}
+                      </TableCell>
+                      {consulta && (
+                        <TableCell className={COLUNA_LARGA}>
+                          <StatusBadge status={d.status} />
+                        </TableCell>
+                      )}
+                      <TableCell>
+                        <AnalistaCell nome={d.usuario_nome}>
+                          {formatarData(d.data)}
+                          <TipoBadge tipo={d.tipo} />
+                          {d.quantidade_km > 0 && formatarKm(d.quantidade_km)}
+                          {consulta && <StatusBadge status={d.status} />}
+                        </AnalistaCell>
+                      </TableCell>
+                      <TableCell
+                        className={cn("tabular-nums text-muted-foreground", COLUNA_LARGA)}
+                      >
+                        {formatarData(d.data)}
+                      </TableCell>
+                      <TableCell className={COLUNA_LARGA}>
+                        <TipoBadge tipo={d.tipo} />
+                      </TableCell>
+                      <TableCell className={cn("text-right tabular-nums", COLUNA_LARGA)}>
+                        {formatarKm(d.quantidade_km)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums font-medium">
+                        {formatarBRL(d.valor_calculado)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            <MostrarMais
+              visiveis={visiveis.length}
+              total={ordenadas.length}
+              onMostrar={mostrarMais}
+              nota="“Selecionar todas” inclui as que ainda não aparecem."
+            />
+          </>
         )}
       </CardContent>
     </Card>

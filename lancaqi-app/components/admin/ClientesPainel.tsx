@@ -3,6 +3,7 @@ import { Pencil, PlusCircle, Users } from "lucide-react";
 import { ClienteFormSheet } from "@/components/admin/ClienteFormSheet";
 import { ExcluirClienteButton } from "@/components/admin/ExcluirClienteButton";
 import { EmptyState } from "@/components/analista/EmptyState";
+import { FocoNoTitulo } from "@/components/FocoNoTitulo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +34,7 @@ import type { Cliente } from "@/lib/types";
 export function ClientesPainel({ clientes }: { clientes: Cliente[] }) {
   return (
     <Card className="shadow-sm">
+      <FocoNoTitulo itens={clientes.length} />
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4">
         <div className="space-y-1.5">
           <CardTitle>Clientes</CardTitle>

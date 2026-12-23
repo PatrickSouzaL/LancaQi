@@ -10,6 +10,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { paraBusca } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export interface OpcaoCliente {
@@ -43,7 +44,6 @@ export function ClienteCombobox({
   invalid = false,
   disabled = false,
   incluirTodos = false,
-  labelTodos = "Todos os clientes",
   triggerClassName,
 }: {
   clientes: OpcaoCliente[];
@@ -59,7 +59,6 @@ export function ClienteCombobox({
   disabled?: boolean;
   /** Mostra uma opção "todos" (limpa o filtro → onChange(null)). Uso em filtros. */
   incluirTodos?: boolean;
-  labelTodos?: string;
   /** Sobrescreve o estilo do gatilho (ex.: padronizar altura numa barra de filtros). */
   triggerClassName?: string;
 }) {
@@ -73,10 +72,10 @@ export function ClienteCombobox({
   const selecionado = clientes.find((c) => c.id === value) ?? null;
 
   const opcoes = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    if (termo) return clientes.filter((c) => c.nome.toLowerCase().includes(termo));
-    return incluirTodos ? [{ id: null, nome: labelTodos }, ...clientes] : clientes;
-  }, [clientes, busca, incluirTodos, labelTodos]);
+    const termo = paraBusca(busca);
+    if (termo) return clientes.filter((c) => paraBusca(c.nome).includes(termo));
+    return incluirTodos ? [{ id: null, nome: "Todos os clientes" }, ...clientes] : clientes;
+  }, [clientes, busca, incluirTodos]);
 
   const aviso =
     clientes.length === 0

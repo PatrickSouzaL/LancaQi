@@ -12,7 +12,8 @@ import { gerarPdfFechamento, MIME_PDF, type SecaoPdf } from "@/lib/pdf";
 export const runtime = "nodejs";
 
 /**
- * Exporta o Resumo por Analista em PDF (Fechamento) — espelho do XLSX.
+ * Exporta o Resumo por Analista em PDF (Fechamento), com os mesmos valores do XLSX. A
+ * descrição de cada despesa só sai no XLSX: não cabe na largura da página.
  *
  * Seção "Resumo": consolidado de todos os analistas; uma seção por analista com
  * suas despesas discriminadas e subtotal. Quando o recorte inclui pagas, as

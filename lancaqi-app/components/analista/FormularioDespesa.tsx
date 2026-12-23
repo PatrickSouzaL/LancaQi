@@ -42,7 +42,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { avisarErro, executarAcao } from "@/lib/acao-cliente";
-import { arredondar, calcularPrevia, VALOR_MAXIMO } from "@/lib/calculo";
+import { calcularPrevia, passaDeDuasCasas, VALOR_MAXIMO } from "@/lib/calculo";
 import { DIAS_RETROATIVOS, limitesDataDespesa } from "@/lib/datas";
 import {
   categoriaDe,
@@ -99,7 +99,7 @@ function erroDeNumero(texto: string, mensagemVazio: string): string | undefined 
   const n = Number(texto);
   if (!(n > 0)) return mensagemVazio;
   if (n > VALOR_MAXIMO) return ERRO_LIMITE;
-  if (arredondar(n) !== n) return "Use no máximo duas casas decimais.";
+  if (passaDeDuasCasas(texto)) return "Use no máximo duas casas decimais, sem ponto de milhar.";
 }
 
 /** Leva o foco ao primeiro campo inválido, centralizado para não ficar sob o cabeçalho. */

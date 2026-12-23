@@ -17,6 +17,8 @@ import {
 } from "@/components/ClienteCombobox";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { useEmpresaExibida } from "@/components/EmpresaAtiva";
+import { FocoNoTitulo, focarTitulo } from "@/components/FocoNoTitulo";
+import { MostrarMais, useLinhasVisiveis } from "@/components/LinhasVisiveis";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -35,6 +37,7 @@ import {
 import {
   COLUNA_EXTRA,
   COLUNA_LARGA,
+  COLUNA_MEDIA,
   SO_ESTREITA,
   Table,
   TableBody,
@@ -107,6 +110,7 @@ export function AuditoriaClient({
 
   // Ordenação client-side (headers clicáveis). Padrão: data desc.
   const { ordenadas, ordenacao, alternar } = useDespesasOrdenadas(despesas);
+  const { visiveis, mostrarMais } = useLinhasVisiveis(ordenadas);
 
   /** Aplica mudanças de filtro na URL (preservando os demais params). */
   const aplicarFiltro = useCallback(
@@ -142,6 +146,7 @@ export function AuditoriaClient({
   function limparFiltros() {
     setFiltro("");
     setTermoEnviado("");
+    focarTitulo();
     aplicarFiltro({ q: null, cliente: null, tipo: null, de: null, ate: null });
   }
 
@@ -155,8 +160,13 @@ export function AuditoriaClient({
   paramsExport.set("empresa", empresa.id);
   const exportHref = `/admin/auditoria/export?${paramsExport}`;
 
+  // Excluir tira a linha; reverter tira só o botão, porque a despesa deixa de ser aprovada.
+  const acoesDisponiveis =
+    despesas.length + despesas.filter((d) => d.status === "APROVADO").length;
+
   return (
     <Card className="shadow-sm">
+      <FocoNoTitulo itens={acoesDisponiveis} />
       <CardHeader className="gap-4">
         <div className="flex items-center justify-between gap-4">
           <CardTitle>Relatório de Despesas</CardTitle>
@@ -250,120 +260,128 @@ export function AuditoriaClient({
               : "Nenhuma despesa lançada ainda. Os lançamentos da equipe aparecem aqui."}
           </p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <CabecalhoOrdenavel
-                  chave="usuario_nome"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                >
-                  Analista
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="data"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  className={COLUNA_LARGA}
-                >
-                  Data
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="tipo"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  className={COLUNA_LARGA}
-                >
-                  Tipo
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="destino"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  className={COLUNA_LARGA}
-                >
-                  Destino
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="quantidade_km"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  align="right"
-                  className={COLUNA_EXTRA}
-                >
-                  KM
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="valor_calculado"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  align="right"
-                  className={COLUNA_LARGA}
-                >
-                  Valor (R$)
-                </CabecalhoOrdenavel>
-                <CabecalhoOrdenavel
-                  chave="status"
-                  ordenacao={ordenacao}
-                  onOrdenar={alternar}
-                  className={COLUNA_LARGA}
-                >
-                  Status
-                </CabecalhoOrdenavel>
-                <TableHead className="text-right">
-                  <span className={SO_ESTREITA}>Valor e ações</span>
-                  <span className="hidden @4xl/tabela:inline">Ações</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {ordenadas.map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell>
-                    <AnalistaCell nome={d.usuario_nome}>
-                      {formatarData(d.data)}
-                      <TipoBadge tipo={d.tipo} />
-                      <StatusBadge status={d.status} />
-                    </AnalistaCell>
-                  </TableCell>
-                  <TableCell
-                    className={cn("text-muted-foreground tabular-nums", COLUNA_LARGA)}
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <CabecalhoOrdenavel
+                    chave="usuario_nome"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
                   >
-                    {formatarData(d.data)}
-                  </TableCell>
-                  <TableCell className={COLUNA_LARGA}>
-                    <TipoBadge tipo={d.tipo} />
-                  </TableCell>
-                  <TableCell className={cn("text-muted-foreground", COLUNA_LARGA)}>
-                    <span className="block max-w-44 truncate" title={d.destino}>
-                      {d.destino}
-                    </span>
-                  </TableCell>
-                  <TableCell className={cn("text-right tabular-nums", COLUNA_EXTRA)}>
-                    {formatarKm(d.quantidade_km)}
-                  </TableCell>
-                  <TableCell
-                    className={cn("text-right font-medium tabular-nums", COLUNA_LARGA)}
+                    Analista
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="data"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    className={COLUNA_LARGA}
                   >
-                    {formatarBRL(d.valor_calculado)}
-                  </TableCell>
-                  <TableCell className={COLUNA_LARGA}>
-                    <StatusBadge status={d.status} />
-                  </TableCell>
-                  <TableCell className="max-sm:pl-0">
-                    <p className={cn("text-right font-medium tabular-nums", SO_ESTREITA)}>
-                      {formatarBRL(d.valor_calculado)}
-                    </p>
-                    <AuditoriaAcoes
-                      despesa={d}
-                      taxas={taxas}
-                      clientes={clientes}
-                    />
-                  </TableCell>
+                    Data
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="tipo"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    className={COLUNA_LARGA}
+                  >
+                    Tipo
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="destino"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    className={COLUNA_MEDIA}
+                  >
+                    Destino
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="quantidade_km"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    align="right"
+                    className={COLUNA_EXTRA}
+                  >
+                    KM
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="valor_calculado"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    align="right"
+                    className={COLUNA_LARGA}
+                  >
+                    Valor (R$)
+                  </CabecalhoOrdenavel>
+                  <CabecalhoOrdenavel
+                    chave="status"
+                    ordenacao={ordenacao}
+                    onOrdenar={alternar}
+                    className={COLUNA_LARGA}
+                  >
+                    Status
+                  </CabecalhoOrdenavel>
+                  <TableHead className="text-right">
+                    <span className={SO_ESTREITA}>Valor e ações</span>
+                    <span className="hidden @4xl/tabela:inline">Ações</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {visiveis.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell>
+                      <AnalistaCell nome={d.usuario_nome}>
+                        {formatarData(d.data)}
+                        <TipoBadge tipo={d.tipo} />
+                        <StatusBadge status={d.status} />
+                      </AnalistaCell>
+                    </TableCell>
+                    <TableCell
+                      className={cn("text-muted-foreground tabular-nums", COLUNA_LARGA)}
+                    >
+                      {formatarData(d.data)}
+                    </TableCell>
+                    <TableCell className={COLUNA_LARGA}>
+                      <TipoBadge tipo={d.tipo} />
+                    </TableCell>
+                    <TableCell className={cn("text-muted-foreground", COLUNA_MEDIA)}>
+                      <span className="block max-w-44 truncate" title={d.destino}>
+                        {d.destino}
+                      </span>
+                    </TableCell>
+                    <TableCell className={cn("text-right tabular-nums", COLUNA_EXTRA)}>
+                      {formatarKm(d.quantidade_km)}
+                    </TableCell>
+                    <TableCell
+                      className={cn("text-right font-medium tabular-nums", COLUNA_LARGA)}
+                    >
+                      {formatarBRL(d.valor_calculado)}
+                    </TableCell>
+                    <TableCell className={COLUNA_LARGA}>
+                      <StatusBadge status={d.status} />
+                    </TableCell>
+                    <TableCell className="max-sm:pl-0">
+                      <p className={cn("text-right font-medium tabular-nums", SO_ESTREITA)}>
+                        {formatarBRL(d.valor_calculado)}
+                      </p>
+                      <AuditoriaAcoes
+                        despesa={d}
+                        taxas={taxas}
+                        clientes={clientes}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <MostrarMais
+              visiveis={visiveis.length}
+              total={ordenadas.length}
+              onMostrar={mostrarMais}
+              nota="O arquivo exportado traz todas."
+            />
+          </>
         )}
       </CardContent>
     </Card>

@@ -50,6 +50,8 @@ test("gestor não lê nada de outra empresa", async () => {
   const ids = async (quem) => (await como(quem, "SELECT id FROM public.usuarios ORDER BY id")).rows.map((r) => r.id);
   assert.deepEqual(await ids("dono"), [ID.dono, ID.gestor, ID.caio].sort());
   assert.ok(!(await ids("admin")).some((id) => [ID.dono, ID.gestor, ID.caio].includes(id)));
+  // Analista enxerga o próprio vínculo, não a equipe.
+  assert.deepEqual((await como("caio", "SELECT usuario_id FROM public.membros_organizacao")).rows, [{ usuario_id: ID.caio }]);
 });
 
 test("gestor não altera, decide nem exclui nada de outra empresa", async () => {
@@ -194,6 +196,18 @@ test("desativar membro corta o acesso, preserva o histórico e revoga convites",
   assert.deepEqual(rows, [{ nome: "caio" }]);
   await definir("gestor", B, "caio", true);
   assert.equal((await como("caio", "SELECT * FROM public.despesas")).rows.length, 1);
+
+  // Convite aberto enquanto estava desligado: já reativado, não serve para virar ADMIN; e
+  // cai junto se a pessoa for desligada de novo.
+  await definir("dono", B, "caio", false);
+  const pendente = await convidar("dono", B, emailDe("caio"), "ADMIN");
+  await definir("dono", B, "caio", true);
+  assert.equal((await rpc("caio", "consultar_convite", [pendente.token]))[0].situacao, "JA_MEMBRO");
+  await nega(rpc("caio", "aceitar_convite", [pendente.token]), /já faz parte/);
+  assert.deepEqual(await sql(`SELECT role FROM public.membros_organizacao WHERE id = '${await membroId(B, "caio")}'`), [{ role: "ANALISTA" }]);
+  await definir("dono", B, "caio", false);
+  await nega(rpc("caio", "aceitar_convite", [pendente.token]), /inválido/);
+  await definir("dono", B, "caio", true);
 
   // Um ADMIN desligado não volta por convite que ele mesmo deixou pronto.
   const { token } = await convidar("gestor", B, emailDe("externo"));

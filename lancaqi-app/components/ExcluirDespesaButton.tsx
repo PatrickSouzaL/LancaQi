@@ -23,29 +23,21 @@ import { cn } from "@/lib/utils";
 
 /**
  * Botão de exclusão de despesa com confirmação (AlertDialog). A autorização é
- * da RLS (analista: própria + PENDENTE; admin: qualquer). `onExcluido` permite
- * ao container reagir (ex.: fechar um Sheet aberto).
+ * da RLS (analista: própria + PENDENTE; admin: qualquer).
  */
 export function ExcluirDespesaButton({
   id,
   alvo,
-  onExcluido,
-  rotulo = "Excluir",
-  somenteIcone = false,
   className,
 }: {
   id: string;
   /** Identifica a despesa no nome acessível, ex.: "20/12/2026, R$ 120,00". */
-  alvo?: string;
-  onExcluido?: () => void;
-  rotulo?: string;
-  somenteIcone?: boolean;
+  alvo: string;
   className?: string;
 }) {
   const [aberto, setAberto] = useState(false);
   const [excluindo, startTransition] = useTransition();
   const empresa = useEmpresaExibida();
-  const nomeAcessivel = alvo ? `Excluir despesa de ${alvo}` : "Excluir despesa";
 
   function confirmar(e: React.MouseEvent) {
     // Impede o fechamento automático do AlertDialog até a action concluir.
@@ -55,7 +47,6 @@ export function ExcluirDespesaButton({
       if (resultado.ok) {
         toast.success("Despesa excluída.");
         setAberto(false);
-        onExcluido?.();
       } else {
         avisarErro(resultado.error);
       }
@@ -72,25 +63,14 @@ export function ExcluirDespesaButton({
       }}
     >
       <AlertDialogTrigger asChild>
-        {somenteIcone ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn("text-muted-foreground hover:text-destructive", className)}
-            aria-label={nomeAcessivel}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            className={className}
-            aria-label={alvo && nomeAcessivel}
-          >
-            <Trash2 className="size-4" />
-            {rotulo}
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn("text-muted-foreground hover:text-destructive", className)}
+          aria-label={`Excluir despesa de ${alvo}`}
+        >
+          <Trash2 className="size-4" />
+        </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>

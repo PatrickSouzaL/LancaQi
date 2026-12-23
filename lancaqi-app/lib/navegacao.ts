@@ -47,8 +47,7 @@ export const NAV_ADMIN: ItemNavegacao[] = [
 ];
 
 /**
- * Navegação do Analista (usuário comum). Sob o prefixo `/analista/*` para
- * conviver com a área admin (que ocupa as rotas-raiz) sem colidir no roteador.
+ * Navegação do Analista (usuário comum), sob `/analista/*`. A gestão fica em `/admin/*`.
  */
 export const NAV_ANALISTA: ItemNavegacao[] = [
   { titulo: "Dashboard", href: "/analista/dashboard", icone: LayoutDashboard },
