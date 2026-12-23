@@ -48,16 +48,19 @@ export function AnalistaUserMenu({ usuario }: { usuario: Usuario }) {
           type="button"
           disabled={ocupado}
           aria-busy={ocupado}
-          aria-label={`Conta de ${nome}, ${ROTULO_PAPEL[organizacao.papel]}`}
           className="flex shrink-0 items-center gap-2 rounded-lg p-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/75"
         >
-          <div className="hidden max-w-40 text-right sm:block">
+          {/* No celular só as iniciais aparecem: o nome do botão não pode depender do que se vê. */}
+          <span className="sr-only">
+            Conta de {nome}, {ROTULO_PAPEL[organizacao.papel]}
+          </span>
+          <div aria-hidden className="hidden max-w-40 text-right sm:block">
             <p className="truncate text-sm font-medium">{nome}</p>
             <p className="text-xs text-muted-foreground">
               {ROTULO_PAPEL[organizacao.papel]}
             </p>
           </div>
-          <Avatar className="size-9">
+          <Avatar aria-hidden className="size-9">
             <AvatarFallback className="bg-primary/10 text-sm text-primary">
               {ocupado ? <Loader2 className="size-4 animate-spin" /> : iniciais(nome)}
             </AvatarFallback>

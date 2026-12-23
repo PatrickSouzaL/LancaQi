@@ -41,7 +41,8 @@ export function CelulaPrincipal({
         {titulo}
       </span>
       {children && (
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums @4xl/tabela:hidden">
+        // O selo quebra linha: "Licença de software" inteiro tira os botões da tela em 360 px.
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums *:data-[slot=badge]:h-auto *:data-[slot=badge]:justify-start *:data-[slot=badge]:whitespace-normal @4xl/tabela:hidden">
           {children}
         </div>
       )}

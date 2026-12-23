@@ -124,6 +124,19 @@ function ErroCampo({ campo, erros }: { campo: Campo; erros: Erros }) {
 const semTraco = (v: string | undefined) => (v && v !== "—" ? v : "");
 
 /**
+ * Abre o calendário com o foco no dia escolhido, ou em hoje. O `initialFocus` dele não serve:
+ * o Radix leva o foco a "Mês anterior" e, na edição, o painel lateral o toma de volta.
+ */
+function focarDia(evento: Event) {
+  const dia = (evento.currentTarget as HTMLElement).querySelector<HTMLElement>(
+    'button[name="day"][tabindex="0"]',
+  );
+  if (!dia) return;
+  evento.preventDefault();
+  dia.focus();
+}
+
+/**
  * Formulário de lançamento de deslocamentos e despesas gerais.
  *
  * Fluxo encadeado de selects:
@@ -429,7 +442,11 @@ export function FormularioDespesa({
                 </span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="start">
+            <PopoverContent
+              className="w-auto p-0"
+              align="start"
+              onOpenAutoFocus={focarDia}
+            >
               <Calendar
                 mode="single"
                 selected={data ? parseISO(data) : undefined}
@@ -443,7 +460,6 @@ export function FormularioDespesa({
                 toDate={parseISO(hoje)}
                 today={parseISO(hoje)}
                 defaultMonth={parseISO(data || hoje)}
-                initialFocus
               />
             </PopoverContent>
           </Popover>
