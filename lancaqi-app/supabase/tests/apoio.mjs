@@ -7,14 +7,13 @@
  */
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { lerMigrations, SQL_BASE } from "./base.mjs";
 
 const { PGlite } = await import(
   process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : "@electric-sql/pglite"
 );
-
-const MIGRATIONS = new URL("../migrations/", import.meta.url);
 
 /** `admin`, `ana` e `bia` usavam o app antes; `externo` e `semPerfil` nunca foram liberados. */
 export const ID = Object.fromEntries(
@@ -84,22 +83,11 @@ export async function convidar(quem, org, email, role = "ANALISTA") {
  */
 export async function prepararBanco() {
   db = new PGlite();
-  await db.exec(`
-    CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
-    CREATE SCHEMA auth; CREATE SCHEMA extensions; CREATE SCHEMA vault;
-    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb,
-      raw_app_meta_data jsonb, created_at timestamptz DEFAULT now(), email_confirmed_at timestamptz DEFAULT now());
-    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
-      $$ SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_user::text $$;
-    GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
-    CREATE PUBLICATION supabase_realtime;
-  `);
-
-  const [inicial, ...incrementais] = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
-  const ler = (f) => readFileSync(new URL(f, MIGRATIONS), "utf8");
-  await db.exec(ler(inicial).replace(/^CREATE EXTENSION.*$/gm, ""));
-  await db.exec("RESET ALL"); // o dump desliga row_security na sessão
+  await db.exec(SQL_BASE);
+  const { inicial, incrementais } = lerMigrations(
+    fileURLToPath(new URL("../migrations/", import.meta.url)),
+  );
+  await db.exec(inicial);
 
   // Colaboradores Microsoft, uma conta criada pela API e uma conta autenticada sem
   // perfil. A migration inicial não traz o trigger de perfil.
@@ -122,9 +110,9 @@ export async function prepararBanco() {
     CREATE POLICY "policy antiga esquecida" ON public.clientes FOR SELECT USING (true);
   `);
 
-  for (const f of incrementais) await db.exec(ler(f));
+  for (const sql of incrementais) await db.exec(sql);
   await novoAuth("nova", { full_name: "  ", name: "Nova Pessoa", is_admin: true, status_acesso: "APROVADO" }, { provider: "google" });
-  for (const f of incrementais) await db.exec(ler(f));
+  for (const sql of incrementais) await db.exec(sql);
 }
 
 /** Empresa inicial, criada pela migration para os dados legados. */

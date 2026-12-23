@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+/.next-e2e/
+/test-results/
+/playwright-report/
 
 # o gerenciador do projeto é o npm (package-lock.json)
 pnpm-lock.yaml

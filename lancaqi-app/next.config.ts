@@ -24,6 +24,8 @@ const CABECALHOS = [
 ];
 
 const nextConfig: NextConfig = {
+  // Só os testes de navegador definem: o build deles não pode se misturar com o de verdade.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   // Sem isto, `next dev` reescreve blocos no AGENTS.md, que aqui é mantido à mão.
   // Avisos de versão vulnerável vêm do `npm audit` da CI.
