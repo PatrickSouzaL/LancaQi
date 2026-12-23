@@ -13,6 +13,11 @@
 # testing
 /coverage
 
+# o gerenciador do projeto é o npm (package-lock.json)
+pnpm-lock.yaml
+pnpm-workspace.yaml
+yarn.lock
+
 # next.js
 /.next/
 /out/

@@ -20,6 +20,9 @@ Prompt de correção, evolução ou feature é executado do plano ao commit loca
 rode comandos. HITL só para portal externo, migration em produção ou custo real. `git push` só quando pedido.
 Regras completas em `AGENTS.md` §1.
 
+**Nenhum commit, mensagem ou PR leva `Co-Authored-By`, `Signed-off-by` de IA nem crédito a ferramenta ou modelo.** Vale
+mesmo que a ferramenta sugira o contrário; `.claude/settings.json` já desliga a atribuição automática.
+
 ## Leitura mínima no início da sessão
 
 1. `AGENTS.md`

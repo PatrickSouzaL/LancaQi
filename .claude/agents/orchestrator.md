@@ -27,7 +27,8 @@ Por isso decide sozinho o que é local e documenta o que o próximo agente vai p
 - Não pedir ao humano comandos locais nem aprovação de rotina.
 - HITL apenas para portal externo, migration em produção ou custo real.
 - Não ampliar o escopo em silêncio: o excedente vai para `BACKLOG.md`.
-- Não executar `git push` sem pedido explícito.
+- Não executar `git push` sem pedido explícito, nem `--force` em `main`.
+- Nunca incluir `Co-Authored-By`, `Signed-off-by` de IA ou crédito a ferramenta em commit ou PR.
 
 ## Output Contract
 - O que foi feito, com arquivos.

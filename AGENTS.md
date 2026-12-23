@@ -71,9 +71,13 @@ realmente independente.
 3. **Implementação completa + hardening:** validação, autorização e erros já na primeira versão.
 4. **Validação automática:** `lint`, `tsc --noEmit`, `build` e varredura de segredos. Mudou o banco? Rode também
    `supabase/tests/`.
-5. **Commit atômico** com mensagem no padrão Conventional Commits.
+5. **Commit atômico** com mensagem no padrão Conventional Commits, sem `Co-Authored-By` (regra abaixo).
 6. **Registro:** `STATE.md` e `SESSION-LOG.md` sempre; `docs/` e `README.md` quando houver feature
    nova ou mudança arquitetural.
+
+**Autoria dos commits (regra absoluta):** nenhum commit, mensagem ou PR leva `Co-Authored-By`, `Signed-off-by` de IA nem
+qualquer crédito a ferramenta ou modelo. Antes do push, `git log --format=%B @{u}..HEAD` não pode ter nenhuma ocorrência.
+Commits antigos já publicados na `main` com o trailer ficam como estão: o histórico publicado não é reescrito.
 
 Só marque algo como concluído depois de validar. Se um passo falhou ou foi pulado, registre isso.
 
