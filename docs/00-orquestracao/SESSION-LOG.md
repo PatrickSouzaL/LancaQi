@@ -24,8 +24,13 @@ na CI; [[01-arquitetura/adrs/ADR-005-testes-de-navegador|ADR-005]].
 **Prova de que os testes pegam defeito:** cinco erros plantados, um por vez, e a suíte falhou em todos: coluna a mais em 1280 px,
 `1.500` aceito, foco não devolvido ao título, aprovação sem conferir a data e fechamento sem o filtro de empresa.
 
-**Descoberta:** com uma pessoa em duas empresas, a RLS deixa ler as duas. Por isso o seed tem uma proprietária nas duas: sem ela,
-a falta do filtro por `organizacao_id` passaria despercebida.
+**Descobertas**
+
+- Com uma pessoa em duas empresas, a RLS deixa ler as duas. Por isso o seed tem uma proprietária nas duas: sem ela, a falta do
+  filtro por `organizacao_id` passaria despercebida.
+- A fonte sai um pouco mais larga no Linux que no Windows. A primeira rodada na CI achou 1 px de rolagem a 360 px na tela de
+  Aprovações, que ganhou folga.
+- A lista de clientes devolve o foco ao próprio campo ao fechar. O teste que digita logo em seguida precisa esperar isso.
 
 **Validação:** lint, typecheck e build sem erros; 67 testes de unidade, 27 de banco, 6 de HTTP e 60 de navegador, estes em três
 rodadas seguidas.
