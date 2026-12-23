@@ -28,6 +28,7 @@ revisão completa do que foi escrito, com as correções abaixo.
 
 **Descobertas**
 
+- `node --test <pasta>` funciona no Node 26 e falha no 24, o da CI. Os scripts usam padrão de arquivos.
 - `useRetomarTransicao` deixou de ser necessário na versão atual do Next e foi removido.
 - De 95 defeitos plantados em `lib/`, os testes não viam 55. Agora não veem 5: dois sem efeito e três cobertos por outra camada.
 

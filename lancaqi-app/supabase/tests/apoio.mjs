@@ -3,7 +3,7 @@
  * nenhum banco remoto nem lê variáveis de ambiente do app.
  *
  * O PGlite não é dependência do projeto. Instale-o em uma pasta temporária e aponte:
- *   PGLITE=<pasta>/node_modules/@electric-sql/pglite/dist/index.js node --test supabase/tests/
+ *   PGLITE=<pasta>/node_modules/@electric-sql/pglite/dist/index.js npm run test:db
  */
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
