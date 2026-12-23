@@ -33,6 +33,8 @@ async function escolherCliente(page: Page, campo: string | RegExp, nome: string)
   await page.getByRole("combobox", { name: campo }).click();
   await page.getByLabel("Pesquisar cliente").fill(nome.slice(0, 6));
   await page.getByRole("option", { name: nome }).click();
+  // A lista devolve o foco ao campo dela ao fechar. Digitar em outro antes disso perde teclas.
+  await expect(page.getByRole("combobox", { name: campo })).toBeFocused();
 }
 
 async function escolherTipo(page: Page, categoria: string, opcao: string) {
@@ -103,6 +105,7 @@ test('"1.500" é recusado no valor e na quilometragem, em vez de virar 1,50', as
   await page.getByLabel("Descrição").fill("Hotel");
   const valor = page.getByLabel("Valor (R$)");
   await valor.pressSequentially("1.500");
+  await expect(valor).toHaveValue("1.500");
   await page.getByRole("button", { name: "Registrar Lançamento" }).click();
   await expect(page.getByRole("alert").filter({ hasText: mensagem })).toBeVisible();
   await expect(valor).toBeFocused();
@@ -116,6 +119,7 @@ test('"1.500" é recusado no valor e na quilometragem, em vez de virar 1,50', as
   await escolherCliente(page, /^Cliente/, c.clientes.mercado.nome);
   const km = page.getByLabel("Quilometragem (KM)");
   await km.pressSequentially("1.500");
+  await expect(km).toHaveValue("1.500");
   await page.getByRole("button", { name: "Registrar Lançamento" }).click();
   await expect(page.getByRole("alert").filter({ hasText: mensagem })).toBeVisible();
   await expect(km).toBeFocused();
