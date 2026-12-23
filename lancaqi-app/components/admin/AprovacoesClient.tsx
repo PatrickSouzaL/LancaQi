@@ -244,7 +244,7 @@ export function AprovacoesClient({
                   >
                     Valor (R$)
                   </CabecalhoOrdenavel>
-                  <TableHead className="text-right">
+                  <TableHead className="text-right max-sm:px-0">
                     <span className={SO_ESTREITA}>Valor e ações</span>
                     <span className="hidden @4xl/tabela:inline">Ações</span>
                   </TableHead>
@@ -304,7 +304,7 @@ export function AprovacoesClient({
                       >
                         {formatarBRL(d.valor_calculado)}
                       </TableCell>
-                      <TableCell className="max-sm:pl-0">
+                      <TableCell className="max-sm:px-0">
                         <p className={cn("text-right font-medium tabular-nums", SO_ESTREITA)}>
                           {formatarBRL(d.valor_calculado)}
                         </p>
