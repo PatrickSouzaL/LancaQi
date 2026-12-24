@@ -2,13 +2,22 @@
 title: Registro de sessões
 type: estado
 status: ativo
-updated: 2026-12-23
+updated: 2026-12-24
 tags: [lancaqi, orquestracao, log]
 ---
 
 # Registro de sessões
 
 Uma entrada por sessão, a mais recente no topo.
+
+## 2026-12-24: crédito a IA retirado do histórico
+
+**Entregue:** `main` e `docs/fase-1-fundacao-ia` reescritas para tirar o trailer `Co-Authored-By` de 14 commits de 2026-12-22,
+com autorização explícita para o push forçado.
+
+**Efeito:** 29 commits da `main` mudaram de hash. Clones anteriores a esta data devem ser refeitos, sem merge com a `main` antiga.
+
+**Validação:** árvore, autor, datas e título de cada commit iguais aos de antes; nenhum trailer restante nas duas branches.
 
 ## 2026-12-23: testes de navegador versionados
 

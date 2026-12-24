@@ -78,7 +78,7 @@ realmente independente.
 
 **Autoria dos commits (regra absoluta):** nenhum commit, mensagem ou PR leva `Co-Authored-By`, `Signed-off-by` de IA nem
 qualquer crédito a ferramenta ou modelo. Antes do push, `git log --format=%B @{u}..HEAD` não pode ter nenhuma ocorrência.
-Commits antigos já publicados na `main` com o trailer ficam como estão: o histórico publicado não é reescrito.
+O histórico publicado não é reescrito. Única exceção, autorizada em 2026-12-24: a retirada do trailer de 14 commits antigos.
 
 Só marque algo como concluído depois de validar. Se um passo falhou ou foi pulado, registre isso.
 
